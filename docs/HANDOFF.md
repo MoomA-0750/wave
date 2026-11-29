@@ -98,7 +98,7 @@ appshelf（`mac.sh ios-shelf`、最新ビルド 20261124-004736）に載せ済�
 
 案を `docs/spotatui-adoption-plan.md` に書いた（実装はまだ）。(1) 世代番号・聴取カウントは Wave に既にある。残りは歌詞の手動スクロール後の追従復帰・メディアキーの経路・出力デバイスの確認。(2) ソースの見せ方は案 A/B/C、(3) 統計ページは骨組みを書いた。どちらも本人が骨組みを見て了承してから作る（確認一覧に積んだ）。本人の返事（同日。呼び名は「グループ」に統一済み、中継は公開を想定して設計する。案の §7）: ソースの見せ方はライブラリのプルダウン（案の §6）、統計は中継で全端末へ同期し端末別も記録。Spotify の再生履歴（Extended Streaming History）も統計へ取り込む方針（案の §8）。追加（同日）: spotatui の AI DJ の提案 8 点を「Claude に聞く」の今の実装と照らした（案の §5）。guard・失敗の文字返しは済み。フェンス（＜＞置換とデータの明記）・書き込みの上限（50 曲）・play_songs の説明が入れる候補。
 
-本人の承認（11-29「全て問題ありません」）: 案の全部を了承。進捗: ①「Claude に聞く」のフェンス・書き込み上限 50・play_songs の説明を 4 OS に入れ済み（Rust・Mac・Windows の試験は通過、Android は Java が無く未コンパイル）。②ADR `docs/adr/0018-relay-public-groups-stats-log.md`（採用）。次は③ライブラリのソースのプルダウン（Windows から）、④統計（聴取ログ・ページ）、⑤中継の SQLite・同期・Spotify 履歴の取り込み。push は未実施（確認が要る）。確認画面（play_songs の実行前）は作っていない（推しは「鳴っている曲があるときだけ」）。
+本人の承認（11-29「全て問題ありません」）: 案の全部を了承。進捗: ①「Claude に聞く」のフェンス・書き込み上限 50・play_songs の説明を 4 OS に入れ済み（Rust・Mac・Windows の試験は通過、Android は Java が無く未コンパイル）。②ADR `docs/adr/0018-relay-public-groups-stats-log.md`（採用）。③ライブラリのソースのプルダウンを Windows に入れ済み（commit b15ad85e。ビルド通過、ボタンの表示は to-fu で確認、メニュー操作は未確認。Mac・Android・Linux は未）。**次は④統計**（聴取ログ＝端末内の保存と統計ページを Windows から。`PlayerService.cs` の `ListenCounter`（約 2328 行）で 1 回に数えた所に記録を足す。Android は `LocalPlayCounter`・Mac は `PlayerService.swift` 約 2060 行）、⑤中継の SQLite・`stats_*` の同期・Spotify 履歴の取り込み（ADR-0018 の実装の順 2〜5）。Mac・Android のプルダウンも同じ形で。screen-auditor はまだ（プルダウンの画面を切り抜いて点検）。push は未実施（確認が要る）。確認画面（play_songs の実行前）は作っていない（推しは「鳴っている曲があるときだけ」）。
 
 ## 次にやること（Spotify から移す・AI 識別。再生画面の要望と並行）
 
