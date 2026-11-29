@@ -104,6 +104,14 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 
 統計（フェーズ 4、Windows）を入れた: `Wave.Core/Stats/ListenStats.cs`（集計）・`Wave.App/Services/ListenStore.cs`（端末内の保存）・`Views/StatsPage`・`PlayerService.cs` の記録・アカウントのメニューの「統計」・SPEC に（仮）。試験 3 件通過、ビルド通過。画面の見た目は未確認。統計は YouTube Music の再生履歴も取り込む（窓口は直近約 200 曲で続きが無いと分かった。裏で 3 時間おきに取り込み、古い期間は Google Takeout の JSON を統計ページのボタンで取り込む。`TakeoutImport.cs`。ボタンの実機の確認は未）（`Wave.Core/Stats/HistoryImport.cs`。試験 5 件通過。実際の履歴の取り込み件数は wave.log の「stats history import added=」で見る。未確認）。Spotify の履歴（拡張版 96,275 件＋通常版の直近 1 年。両方取り込んで重なりを除き 96,210 件）を to-fu の聴取ログに取り込み済み（listens.json は約 30MB。毎回全体を書き直すので、同期の前に SQLite などの追記向けの保存へ移したい）。取り込みの窓（ドラッグ・エクスプローラー）は `StatsPage.xaml.cs` の `OnImportTakeout`、実機の見た目は未確認。残り（フェーズ 5）: 設定の「統計を全消去」と記録の入切のスイッチ、中継の SQLite 化と `stats_*`、他の OS（Mac・Android・Linux）の記録と統計ページ、Spotify 履歴の取り込み。
 
+### 統計ほかを全 OS へ移した（11-30。Mac/iOS・Android・Linux はそれぞれ担当に分けて実装）
+
+- Linux は QML 版（wave-qt）を捨てて GTK 版だけにした（`docs/decisions.md` 2026-11-30）。
+- 統計（聴取ログ・期間と日付の範囲・タイル・最長連続の日付・履歴の統合・アートワーク・押して再生・行のメニュー・アーティスト行・YouTube/Takeout/Spotify の取り込み）、ライブラリのソースのプルダウン、play_songs の確認（Android・Linux にも）、再生できない曲で前の曲の音が残る不具合の修正を、Mac/iPhone・Android・Linux に入れた。SPEC の各 OS の項を参照。
+- 確かめ: Mac/iOS は `swift build`・iPhone 向けコンパイル・WaveCore の試験（全 317 件）、Android は JDK 21（`~/.local/opt/jdk-21.0.12.1+1`）で `:core:desktopTest`・`compilePhoneDebugKotlin`・`testPhoneDebugUnitTest`・`check_m3e.sh`、Linux は `cargo test`（246+30+11）が通った。**画面の実操作はどの OS も未確認**（Linux は統計ページの全体のスクショだけ）。
+- 無い・未実装: 統計の全消去・中継への同期（ADR-0018 の次の段階）。Spotify 移行の突き合わせ結果の取り込みは Windows だけ（他の OS に移行機能が無い）。Android の「前の曲の音が残る」はコード上の確認のみで直していない。統計の曲の行は Mac でも 1 回押すと再生する。
+- 次: 各 OS の画面を触って確かめる（本人）、統計のログの保存を SQLite 等へ（Windows は JSON 30MB を毎回書き直す）、中継の SQLite 化と `stats_*` 同期。
+
 ## 次にやること（Spotify から移す・AI 識別。再生画面の要望と並行）
 
 1. AI コンテンツの識別（本人の了承済みの方針は上の「どこまで」）。最初の確認: AI ラベルが付いた YouTube Music の曲の応答に表示が入っているかを調べる（本人が曲を教えるか、自分で探す。ログインしない通信と、必要ならログイン済みの応答）。Spotify の API・ZIP に AI クレジットがあるかも調べる。結果を見て `SPEC.md` に仕様（確定／仮）を書き、実装は本人の了承の後

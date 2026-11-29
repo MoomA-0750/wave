@@ -1611,3 +1611,9 @@
 - 本人の頼み。2026-11-09 の決定（QML の画面を足す）を取り下げる。以降の機能の追加を GTK 版の1つに絞るため
 - 消したもの: `linux/wave-qt`（STATUS.md を含む）、`scripts/shot-qt.sh`・`scripts/test-chooser.sh`、wave-desktop の `omarchy_theme`（QML 版の色合わせ）・`desktop_notify`（GApplication の無い QML 版の通知）、wave-gtk の `--login`（QML 版のためのログインの窓だけの起動）。選び役 `scripts/wave` は wave-gtk に置き換わるだけの入口にした（既に入れてあるランチャーの項目を壊さないため）。`install.sh` は `--qt`・`--uninstall-qt` をやめ、`--uninstall` は以前入れた wave-qt も外す
 - 過去の決定の記録（2026-11-09〜13 の QML 版の項目）は、経緯なのでそのまま残す
+
+## 2026-11-30 統計ほかを Mac/iPhone・Android・Linux に移した
+- Windows の実装を参照に、3 つの担当へ分けて実装した（各 OS のフォルダだけを触り、commit はパス指定）。仕様の差は SPEC の各 OS の項に書いた
+- 保存の形は OS ごとに変えた: Windows は JSON 全体の書き直し（30MB になり重い。後で直す）、Mac/iPhone・Android・Linux は 1 件 1 行の追記（jsonl）。再生のたびに全体を書き直さない
+- Android は、前の曲の音が残る不具合が出ない（Media3 が曲の切り替えで前の音を解放し、再生ボタンは曲を prepare し直す）と読んで、コードは変えなかった。実機では未確認
+- Mac/iPhone・Android・Linux に Spotify 移行の機能が無いので、移行の突き合わせ結果を統計の解決に取り込むのは Windows だけ
