@@ -29,6 +29,8 @@ public sealed record StatsSummary(
     int DistinctSongs,
     int CurrentStreak,
     int LongestStreak,
+    DateOnly? LongestStart,
+    DateOnly? LongestEnd,
     IReadOnlyList<Ranked> TopSongs,
     IReadOnlyList<Ranked> TopArtists,
     IReadOnlyList<Ranked> ByDevice,
@@ -53,13 +55,15 @@ public static class ListenStats
             _ => long.MinValue,
         };
         var inRange = all.Where(e => e.PlayedAtMs >= since && e.PlayedAtMs <= now.ToUnixTimeMilliseconds()).ToList();
-        var (current, longest) = Streaks(all, now, zone);
+        var (current, longest, longestStart, longestEnd) = Streaks(all, now, zone);
         return new StatsSummary(
             inRange.Count,
             inRange.Sum(e => (long)e.ListenedSeconds),
             inRange.Select(e => e.VideoId).Distinct().Count(),
             current,
             longest,
+            longestStart,
+            longestEnd,
             Rank(inRange, e => e.VideoId, e => e.Title, e => e.Artist, top),
             Rank(inRange, e => e.Artist, e => e.Artist, _ => null, top),
             Rank(inRange, e => e.DeviceId, e => e.DeviceId, _ => null, top),
@@ -73,16 +77,20 @@ public static class ListenStats
             .Take(top).ToList();
 
     /// <summary>連続して聴いた日数。今の連続は、今日（まだ聴いていなければ昨日）から遡って数える。</summary>
-    public static (int Current, int Longest) Streaks(IReadOnlyList<ListenEntry> all, DateTimeOffset now, TimeZoneInfo zone)
+    public static (int Current, int Longest, DateOnly? LongestStart, DateOnly? LongestEnd) Streaks(IReadOnlyList<ListenEntry> all, DateTimeOffset now, TimeZoneInfo zone)
     {
         var days = all.Select(e => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(e.PlayedAtMs), zone).Date)).Distinct().OrderBy(d => d).ToList();
-        if (days.Count == 0) return (0, 0);
+        if (days.Count == 0) return (0, 0, null, null);
         var longest = 1;
         var run = 1;
+        var runStart = days[0];
+        var bestStart = days[0];
+        var bestEnd = days[0];
         for (var i = 1; i < days.Count; i++)
         {
-            run = days[i].DayNumber - days[i - 1].DayNumber == 1 ? run + 1 : 1;
-            longest = Math.Max(longest, run);
+            if (days[i].DayNumber - days[i - 1].DayNumber == 1) run++;
+            else { run = 1; runStart = days[i]; }
+            if (run > longest) { longest = run; bestStart = runStart; bestEnd = days[i]; }
         }
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).Date);
         var set = days.ToHashSet();
@@ -93,6 +101,6 @@ public static class ListenStats
             current++;
             cursor = cursor.AddDays(-1);
         }
-        return (current, longest);
+        return (current, longest, bestStart, bestEnd);
     }
 }

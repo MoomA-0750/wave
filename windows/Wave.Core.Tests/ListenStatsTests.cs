@@ -27,9 +27,13 @@ public class ListenStatsTests
     public void StreakCountsBackFromTodayOrYesterday()
     {
         var all = new[] { E("1", "a", "X", 0), E("2", "a", "X", 1), E("3", "a", "X", 2), E("4", "a", "X", 5), E("5", "a", "X", 6), E("6", "a", "X", 7), E("7", "a", "X", 8) };
-        Assert.Equal((3, 4), ListenStats.Streaks(all, Now, TimeZoneInfo.Utc));
-        Assert.Equal((2, 4), ListenStats.Streaks(all.Skip(1).ToArray(), Now, TimeZoneInfo.Utc));
-        Assert.Equal((0, 0), ListenStats.Streaks([], Now, TimeZoneInfo.Utc));
+        var (c0, l0, _, _) = ListenStats.Streaks(all, Now, TimeZoneInfo.Utc);
+        Assert.Equal((3, 4), (c0, l0));
+        var (c1, l1, ls1, le1) = ListenStats.Streaks(all.Skip(1).ToArray(), Now, TimeZoneInfo.Utc);
+        Assert.Equal((2, 4), (c1, l1));
+        Assert.Equal(l1, le1!.Value.DayNumber - ls1!.Value.DayNumber + 1);
+        var (c2, l2, _, _) = ListenStats.Streaks([], Now, TimeZoneInfo.Utc);
+        Assert.Equal((0, 0), (c2, l2));
     }
 
     [Fact]

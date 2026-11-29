@@ -180,6 +180,8 @@ public sealed partial class StatsPage : Page
         tiles.Children.Add(Tile(Duration(s.Seconds), L.T("聴いた時間", "listening time")));
         tiles.Children.Add(Tile(s.DistinctSongs.ToString(), L.T("曲", "songs")));
         tiles.Children.Add(Tile($"{s.CurrentStreak} / {s.LongestStreak}", L.T("連続日数（今 / 最長）", "streak days (now / best)")));
+        if (s.LongestStart is { } from && s.LongestEnd is { } to)
+            Body.Children.Add(new TextBlock { Text = L.T($"最長の連続は {from:yyyy-MM-dd} 〜 {to:yyyy-MM-dd}（期間にかかわらず全記録から数えた日数。この間は毎日 1 曲以上）", $"Longest streak: {from:yyyy-MM-dd} to {to:yyyy-MM-dd} (counted over all records, regardless of the period above)"), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["SubtleTextStyle"] });
         Body.Children.Add(tiles);
         Body.Children.Add(Section(L.T("よく聴く曲", "Top songs"), s.TopSongs, withSub: true));
         Body.Children.Add(Section(L.T("よく聴くアーティスト", "Top artists"), s.TopArtists, withSub: false));
