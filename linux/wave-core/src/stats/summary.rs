@@ -41,13 +41,19 @@ const DAY_MS: i64 = 86_400_000;
 
 /// 期間（直近 7 日・30 日・365 日・すべて）の集計。
 pub fn summarize(all: &[ListenEntry], period: StatsPeriod, now_ms: i64, zone: &dyn Zone, top: usize) -> StatsSummary {
+    let (since, until) = period_range(period, now_ms);
+    summarize_between(all, since, until, now_ms, zone, top)
+}
+
+/// 期間の (始まり, 終わり) のミリ秒。
+pub fn period_range(period: StatsPeriod, now_ms: i64) -> (i64, i64) {
     let since = match period {
         StatsPeriod::Week => now_ms - 7 * DAY_MS,
         StatsPeriod::Month => now_ms - 30 * DAY_MS,
         StatsPeriod::Year => now_ms - 365 * DAY_MS,
         StatsPeriod::All => i64::MIN,
     };
-    summarize_between(all, since, now_ms, now_ms, zone, top)
+    (since, now_ms)
 }
 
 /// from の日の始まりから to の日の終わりまで（どちらも端末の時間帯の日付。両端を含む。逆順なら入れ替える）。

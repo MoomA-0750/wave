@@ -475,6 +475,15 @@ impl Player {
         self.playbin.set_state(gst::State::Null).ok();
     }
 
+    /// 鳴らせなかった曲のあとで、前の曲の音を持ったままにしない（音を外し、読み手を空にする）。
+    /// 残すと、表示は鳴らせなかった曲のまま、シークバーが前の曲の位置で動き、再生ボタンで前の曲が鳴り出す。
+    pub fn abandon(&self) {
+        self.playbin.set_state(gst::State::Null).ok();
+        *self.feed.lock().unwrap() = Feed::default();
+        *self.current_stream.lock().unwrap() = None;
+        *self.pending_start.lock().unwrap() = None;
+    }
+
     pub fn seek_ms(&self, position: u64) {
         self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_mseconds(position)).ok();
     }

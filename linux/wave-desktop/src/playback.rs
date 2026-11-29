@@ -258,7 +258,7 @@ impl Playback {
         let failures = self.failures.get() + 1;
         if failures >= MAX_CONSECUTIVE_FAILURES {
             self.failures.set(0);
-            self.player.stop();
+            self.abandon_load();
             self.notice(crate::lang::t("続けて再生できなかったので、止めました", "Stopped after several songs failed to play"));
             self.changed();
             return;
@@ -267,12 +267,18 @@ impl Playback {
         // 次の曲が無ければ、進むとは知らせない
         let has_next = self.index.get().is_some_and(|i| i + 1 < self.queue.borrow().len());
         if !has_next {
-            self.player.stop();
+            self.abandon_load();
             self.changed();
             return;
         }
         self.notice(message.unwrap_or(crate::lang::t("再生できなかったので、次の曲に進みます", "Couldn't play this song, skipping to the next one")));
         self.advance();
+    }
+
+    /// 今の曲を鳴らせなかったとき、前の曲の音を残さない。位置は 0 に戻り、再生ボタンはこの曲を読み直す。
+    fn abandon_load(&self) {
+        self.player.abandon();
+        self.restored_position.set(Some(0));
     }
 
     fn user(&self, action: UserAction) {
@@ -595,6 +601,7 @@ impl Playback {
                     this.skip_failed(None);
                     return;
                 }
+                this.abandon_load();
                 this.notice(match e {
                     StreamFailure::NotLoggedIn => crate::lang::t("曲を再生するにはログインしてください", "Sign in to play songs"),
                     StreamFailure::Network => crate::lang::t("通信できないため再生できませんでした", "Couldn't play because you're offline"),

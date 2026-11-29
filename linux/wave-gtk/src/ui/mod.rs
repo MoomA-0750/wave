@@ -12,4 +12,5 @@ pub mod search;
 pub mod settings;
 pub mod shell;
 pub mod song_menu;
+pub mod stats;
 pub mod track;

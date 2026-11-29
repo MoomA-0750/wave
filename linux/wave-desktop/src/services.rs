@@ -21,6 +21,8 @@ pub struct Services {
     pub downloads: Rc<downloads::Downloads>,
     /// この端末の聴取ログ（統計）。
     pub listens: crate::listen_store::ListenStore,
+    /// 統計の行のアートワークと、再生できる曲の解決の記憶。
+    pub listen_art: crate::listen_art::ListenArt,
     /// 端末の連携。
     pub connect: Rc<connect::Connect>,
     /// 登録したアーティストの新作。
@@ -90,12 +92,17 @@ impl Services {
             resolver,
             downloads,
             listens,
+            listen_art: crate::listen_art::ListenArt::open(),
             connect,
             releases,
             podcasts,
             ai: Default::default(),
             editable_playlists: Default::default(),
         });
+        {
+            let downloads = services.downloads.clone();
+            crate::stats_import::start_history_loop(services.repo.clone(), services.listens.clone(), Rc::new(move || downloads.settings.borrow().record_listens));
+        }
         {
             let services = services.clone();
             glib::spawn_future_local(async move {

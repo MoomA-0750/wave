@@ -471,45 +471,6 @@ pub fn search(app: &Rc<App>, query: &str) -> adw::NavigationPage {
     super::search::page(app, Some(query))
 }
 
-/// 最近再生した曲（再生履歴。「今日」「昨日」などの区切りごと）。曲はダブルクリックでその1曲＋ラジオ（Mac と同じ）。
-pub fn history(app: &Rc<App>) -> adw::NavigationPage {
-    let bin = holder();
-    let app = app.clone();
-    let target = bin.clone();
-    gtk::glib::spawn_future_local(async move {
-        let repo = app.repo.clone();
-        let result = runtime::run(async move { repo.history_sections().await }).await;
-        let content: gtk::Widget = match result {
-            Ok(sections) if sections.is_empty() => adw::StatusPage::builder().icon_name("document-open-recent-symbolic").title(lang::t("再生履歴はまだありません", "No listening history yet")).vexpand(true).build().upcast(),
-            Ok(sections) => {
-                let column = page_column();
-                column.append(&track::page_title(lang::t("再生履歴", "History")));
-                let mut number = 0;
-                for (title, songs) in sections {
-                    if let Some(title) = title {
-                        column.append(&section_title(&title));
-                    }
-                    let rows: Vec<Row> = songs.iter().cloned().map(|song| {
-                        number += 1;
-                        Row { number, song, removal: None }
-                    }).collect();
-                    let app_c = app.clone();
-                    column.append(&track::list(&app, rows, Columns::FULL, Rc::new(move |i| {
-                        if let Some(song) = songs.get(i) {
-                            app_c.playback.play_list(vec![song.clone()], 0);
-                        }
-                    })));
-                }
-                scrolling_column(&column).upcast()
-            }
-            Err(wave_core::innertube::Failure::NotLoggedIn) => failure(lang::t("再生履歴を見るにはログインしてください", "Sign in to see your listening history")),
-            Err(e) => failure(&if lang::ja() { format!("再生履歴を読み込めませんでした（{e}）") } else { format!("Couldn't load your listening history ({e})") }),
-        };
-        target.set_child(Some(&content));
-    });
-    page(lang::t("再生履歴", "History"), "history", &bin)
-}
-
 // MARK: プレイリスト・アルバム
 
 /// 何の一覧か。

@@ -322,6 +322,10 @@ async fn show_home(toolbar: &adw::ToolbarView, repo: &MusicRepository) {
     if matches!(std::env::var("WAVE_DEMO_PAGE").as_deref(), Ok("settings" | "settings-bottom")) {
         app.push(ui::settings::page(&app));
     }
+    // 確かめ用: WAVE_DEMO_PAGE=stats で統計のページを開く
+    if std::env::var("WAVE_DEMO_PAGE").as_deref() == Ok("stats") {
+        app.push(ui::stats::page(&app));
+    }
     // 入れ物（読み込み中の上の帯）ごと、画面の上の帯を持つ並びに替える
     if let Some(window) = toolbar.root().and_downcast::<adw::ApplicationWindow>() {
         window.set_content(Some(&shell));

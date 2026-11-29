@@ -1740,7 +1740,7 @@ fn now_playing(app: &Rc<App>) -> gtk::Widget {
 fn account_button(app: &Rc<App>) -> gtk::MenuButton {
     let avatar = adw::Avatar::builder().size(30).show_initials(true).build();
     let name = gtk::Label::builder().css_classes(["heading"]).margin_bottom(6).build();
-    let history = gtk::Button::builder().label(lang::t("再生履歴", "History")).css_classes(["flat"]).build();
+    let history = gtk::Button::builder().label(lang::t("統計・再生履歴", "Stats & history")).css_classes(["flat"]).build();
     let settings = gtk::Button::builder().label(lang::t("設定", "Settings")).css_classes(["flat"]).build();
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).margin_top(6).margin_bottom(6).margin_start(6).margin_end(6).build();
     column.append(&name);
@@ -1764,7 +1764,7 @@ fn account_button(app: &Rc<App>) -> gtk::MenuButton {
         let (app, popover) = (app.clone(), popover.clone());
         history.connect_clicked(move |_| {
             popover.popdown();
-            app.push(super::pages::history(&app));
+            app.push(super::stats::page(&app));
         });
     }
     let repo = app.repo.clone();

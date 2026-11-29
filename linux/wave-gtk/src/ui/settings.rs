@@ -137,8 +137,21 @@ fn play_group(app: &Rc<App>) -> adw::PreferencesGroup {
         .subtitle(lang::t("登録したアーティストのアルバム・シングル・動画が出たら知らせる（wave が動いている間、6時間おきに確かめる）", "Notify when artists you subscribe to release albums, singles or videos (checked every 6 hours while wave is running)"))
         .active(settings.release_notices)
         .build();
+    let record = adw::SwitchRow::builder()
+        .title(lang::t("聴いた記録を端末に残す（統計）", "Keep a listening log on this device (Stats)"))
+        .subtitle(lang::t("30 秒（短い曲は半分）聴くと 1 回と数えて、この端末の中だけに残します。「統計・再生履歴」で見られます", "A song counts once you've listened to 30 seconds (half for short ones). Stored only on this device and shown in Stats & history"))
+        .active(settings.record_listens)
+        .build();
     group.add(&send_history);
+    group.add(&record);
     group.add(&notices);
+    {
+        let app = app.clone();
+        record.connect_active_notify(move |row| {
+            let on = row.is_active();
+            app.downloads.update_settings(|s| s.record_listens = on);
+        });
+    }
     {
         let app = app.clone();
         send_history.connect_active_notify(move |row| {

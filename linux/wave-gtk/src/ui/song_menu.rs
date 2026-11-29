@@ -21,15 +21,31 @@ pub struct Removal {
     pub on_removed: Rc<dyn Fn()>,
 }
 
+/// メニューに足す項目（統計の行の「YouTube Music の曲に対応づける…」など）。
+#[derive(Default)]
+pub struct Extras {
+    /// 通常のメニューの末尾に足す項目（ラベル, 押したときの動き）。
+    pub items: Vec<(String, Rc<dyn Fn()>)>,
+    /// true なら通常のメニューは出さず、items だけを出す（YouTube Music に見つからなかった曲）。
+    pub only: bool,
+}
+
 /// 行の右端に置く「…」のボタン。right_click_target に渡した部品では右クリックでも同じメニューを開く。
 pub fn button(app: &Rc<App>, song: &Song, removal: Option<Removal>, right_click_target: Option<&gtk::Widget>) -> gtk::MenuButton {
+    button_with(app, song, removal, right_click_target, Extras::default())
+}
+
+/// 項目を足せる「…」のボタン。
+pub fn button_with(app: &Rc<App>, song: &Song, removal: Option<Removal>, right_click_target: Option<&gtk::Widget>, extras: Extras) -> gtk::MenuButton {
     let button = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text(lang::t("その他", "More")).valign(gtk::Align::Center).css_classes(["flat", "circular"]).build();
     // メニューは開くときに作る（自分のプレイリストの一覧は後から届くので、開いた時点のものを並べる）
     let (app, song) = (app.clone(), song.clone());
     let removal = removal.map(Rc::new);
     let weak = button.downgrade();
+    let extras = Rc::new(extras);
     button.set_create_popup_func(move |button| {
-        let (menu, actions) = build(&app, &song, removal.clone());
+        let (menu, actions) = if extras.only { (gio::Menu::new(), gio::SimpleActionGroup::new()) } else { build(&app, &song, removal.clone()) };
+        add_extras(&menu, &actions, &extras);
         button.insert_action_group("song", Some(&actions));
         button.set_menu_model(Some(&menu));
     });
@@ -44,6 +60,21 @@ pub fn button(app: &Rc<App>, song: &Song, removal: Option<Removal>, right_click_
         target.add_controller(click);
     }
     button
+}
+
+fn add_extras(menu: &gio::Menu, actions: &gio::SimpleActionGroup, extras: &Extras) {
+    if extras.items.is_empty() {
+        return;
+    }
+    let section = gio::Menu::new();
+    for (i, (label, run)) in extras.items.iter().enumerate() {
+        let name = format!("extra{i}");
+        section.append(Some(label), Some(&format!("song.{name}")));
+        let (action, run) = (gio::SimpleAction::new(&name, None), run.clone());
+        action.connect_activate(move |_, _| run());
+        actions.add_action(&action);
+    }
+    menu.append_section(None, &section);
 }
 
 /// 部品の上の (x, y) に曲のメニューを開く（カードの右クリック）。

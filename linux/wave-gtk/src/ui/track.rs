@@ -203,7 +203,21 @@ pub fn append(app: &Rc<App>, list: &gtk::ListBox, rows: Vec<Row>, columns: Colum
 
 /// 1曲の行。
 pub fn track_row(app: &Rc<App>, row: Row, columns: Columns) -> gtk::ListBoxRow {
+    track_row_with(app, row, columns, RowExtras::default())
+}
+
+/// 行に足すもの（統計の行: 右に添える短い文と、メニューの末尾の項目、見つからなかった曲のメニュー）。
+#[derive(Default)]
+pub struct RowExtras {
+    /// 長さの左に添える文（「3 回」「12:30」など）。
+    pub note: Option<String>,
+    pub menu: super::song_menu::Extras,
+}
+
+/// 1曲の行（足すものつき）。
+pub fn track_row_with(app: &Rc<App>, row: Row, columns: Columns, extras: RowExtras) -> gtk::ListBoxRow {
     let Row { number, song, removal } = row;
+    let RowExtras { note, menu: menu_extras } = extras;
     let line = gtk::Box::builder().spacing(12).height_request(56).build();
     // 番号（今の曲はスピーカーの絵とアクセントの色）
     let number_label = gtk::Label::builder().label(number.to_string()).xalign(1.0).css_classes(["dim-label", "numeric"]).build();
@@ -230,9 +244,12 @@ pub fn track_row(app: &Rc<App>, row: Row, columns: Columns) -> gtk::ListBoxRow {
         line.append(&gtk::Label::builder().label(album).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["dim-label"]).build());
     }
     // 右: 取った印・高く評価した ✓・ライブの印か長さ
-    let trailing = gtk::Box::builder().spacing(8).width_request(96).halign(gtk::Align::End).hexpand(false).build();
+    let trailing = gtk::Box::builder().spacing(8).width_request(if note.is_some() { 170 } else { 96 }).halign(gtk::Align::End).hexpand(false).build();
     let spacer = gtk::Box::builder().hexpand(true).build();
     trailing.append(&spacer);
+    if let Some(note) = &note {
+        trailing.append(&gtk::Label::builder().label(note).css_classes(["dim-label", "numeric"]).build());
+    }
     let mark = gtk::Image::builder().pixel_size(14).css_classes(["dim-label"]).visible(false).build();
     {
         let (downloads, id) = (app.downloads.clone(), song.video_id.clone());
@@ -264,7 +281,7 @@ pub fn track_row(app: &Rc<App>, row: Row, columns: Columns) -> gtk::ListBoxRow {
     }
     line.append(&trailing);
     let item = gtk::ListBoxRow::builder().child(&line).build();
-    let menu = super::song_menu::button(app, &song, removal, Some(item.upcast_ref()));
+    let menu = super::song_menu::button_with(app, &song, removal, Some(item.upcast_ref()), menu_extras);
     menu.set_opacity(0.0);
     line.append(&menu);
     // 「…」は乗せたときか選んだとき（メニューを開いている間も）だけ見せる
