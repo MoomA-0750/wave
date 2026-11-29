@@ -13,7 +13,7 @@ using Wave.Core.Stats;
 namespace Wave.App.Views;
 
 /// <summary>再生履歴の区切り（「今日」など）。</summary>
-public sealed class HistoryGroup(string title, IEnumerable<TrackRow> rows) : List<TrackRow>(rows)
+public sealed class HistoryGroup(string title, IEnumerable<TrackRow> rows) : System.Collections.ObjectModel.ObservableCollection<TrackRow>(rows)
 {
     public string Title { get; } = title;
 }
@@ -30,7 +30,11 @@ public sealed partial class StatsPage : Page
     private Mode mode = Mode.Month;
     private DateOnly customFrom = DateOnly.FromDateTime(DateTime.Today.AddDays(-30));
     private DateOnly customTo = DateOnly.FromDateTime(DateTime.Today);
-    private int historyLimit = HistoryStep;
+    private List<ListenEntry> recent = [];
+    private int historyShown;
+    private System.Collections.ObjectModel.ObservableCollection<HistoryGroup> historyGroups = [];
+    private DateOnly? lastDay;
+    private bool loadingMore;
     private int renderVersion;
     private bool settingPickers;
 
@@ -59,10 +63,57 @@ public sealed partial class StatsPage : Page
         if (mode == Mode.Custom) Render();
     }
 
-    private void OnMore(object sender, RoutedEventArgs e)
+    /// <summary>履歴を続けて出す。今の並びの下に足すだけで、上へ戻らない。</summary>
+    internal void DebugMore() => OnMore(this, new RoutedEventArgs());
+
+    private async void OnMore(object sender, RoutedEventArgs e)
     {
-        historyLimit += HistoryStep;
-        Render();
+        if (loadingMore) return;
+        loadingMore = true;
+        MoreButton.IsEnabled = false;
+        LoadingRing.IsActive = true;
+        try
+        {
+            await AppendHistoryAsync(renderVersion);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppPaths.Log($"stats more failed {ex.GetType().Name} {ex.Message}");
+        }
+        finally
+        {
+            loadingMore = false;
+            MoreButton.IsEnabled = true;
+            LoadingRing.IsActive = false;
+        }
+    }
+
+    private async Task AppendHistoryAsync(int version)
+    {
+        var chunk = recent.Skip(historyShown).Take(HistoryStep).ToList();
+        var tasks = chunk.Distinct().ToDictionary(e => e, e => ListenArtwork.SongAsync(e));
+        await Task.WhenAll(tasks.Values);
+        ListenArtwork.Save();
+        if (version != renderVersion) return;
+        var local = TimeZoneInfo.Local;
+        var n = historyShown + 1;
+        foreach (var e in chunk)
+        {
+            var at = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(e.PlayedAtMs), local);
+            var day = DateOnly.FromDateTime(at.Date);
+            var row = new TrackRow(n++, tasks[e].Result) { Note = at.ToString("HH:mm") };
+            row.IsCurrent = row.Song.VideoId == AppServices.Player.Current?.VideoId;
+            if (lastDay != day || historyGroups.Count == 0)
+            {
+                historyGroups.Add(new HistoryGroup(DayTitle(day), []));
+                lastDay = day;
+            }
+            historyGroups[^1].Add(row);
+        }
+        historyShown += chunk.Count;
+        AppPaths.Log($"stats history shown={historyShown} of={recent.Count} groups={historyGroups.Count} items={historyGroups.Sum(g => g.Count)}");
+        HistoryTitle.Visibility = Ui.Show(historyShown > 0);
+        MoreButton.Visibility = Ui.Show(historyShown < recent.Count);
     }
 
     /// <summary>曲の行を押したら再生する（履歴の一覧）。Spotify の取り込みで YouTube Music に見つからなかった曲は再生できない。</summary>
@@ -237,7 +288,6 @@ public sealed partial class StatsPage : Page
             chip.Click += (_, _) =>
             {
                 mode = value;
-                historyLimit = HistoryStep;
                 Render();
             };
             PeriodBar.Children.Add(chip);
@@ -245,6 +295,10 @@ public sealed partial class StatsPage : Page
         RangeBar.Visibility = Ui.Show(mode == Mode.Custom);
         Body.Children.Clear();
         HistoryList.ItemsSource = null;
+        recent = [];
+        historyShown = 0;
+        lastDay = null;
+        historyGroups = [];
         HistoryTitle.Visibility = Visibility.Collapsed;
         MoreButton.Visibility = Visibility.Collapsed;
         var entries = AppServices.Listens.Entries;
@@ -268,8 +322,7 @@ public sealed partial class StatsPage : Page
             Body.Children.Add(new TextBlock { Text = L.T($"最長の連続は {from:yyyy-MM-dd} 〜 {to:yyyy-MM-dd}（期間にかかわらず全記録から数えた日数。この間は毎日 1 曲以上）", $"Longest streak: {from:yyyy-MM-dd} to {to:yyyy-MM-dd} (counted over all records, regardless of the period above)"), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["SubtleTextStyle"] });
 
         var (since, until) = Range(now);
-        var recent = entries.Where(e => e.PlayedAtMs >= since && e.PlayedAtMs <= until).OrderByDescending(e => e.PlayedAtMs).ToList();
-        var shown = recent.Take(historyLimit).ToList();
+        recent = entries.Where(e => e.PlayedAtMs >= since && e.PlayedAtMs <= until).OrderByDescending(e => e.PlayedAtMs).ToList();
 
         // アートワークと再生できる曲を探す（覚えてあるものは待たない）。終わるまで輪を回す
         LoadingRing.IsActive = true;
@@ -279,7 +332,7 @@ public sealed partial class StatsPage : Page
             var artistRep = new Dictionary<string, ListenEntry>();
             foreach (var r in s.TopArtists) artistRep[r.Key] = entries.First(e => e.Artist == r.Key);
             var topSongEntries = s.TopSongs.Select(r => firstOf[r.Key]).ToList();
-            var songTasks = topSongEntries.Concat(shown).Distinct().ToDictionary(e => e, e => ListenArtwork.SongAsync(e));
+            var songTasks = topSongEntries.Distinct().ToDictionary(e => e, e => ListenArtwork.SongAsync(e));
             var artistTasks = artistRep.ToDictionary(kv => kv.Key, kv => ListenArtwork.SongAsync(kv.Value));
             await Task.WhenAll(songTasks.Values.Concat(artistTasks.Values));
             ListenArtwork.Save();
@@ -293,17 +346,8 @@ public sealed partial class StatsPage : Page
             if (s.ByDevice.Count > 0)
                 Body.Children.Add(DeviceSection(L.T("端末別", "By device"), s.ByDevice));
 
-            n = 1;
-            var local = TimeZoneInfo.Local;
-            var groups = shown.GroupBy(e => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(e.PlayedAtMs), local).Date))
-                .Select(g => new HistoryGroup(DayTitle(g.Key), g.Select(e => new TrackRow(n++, songTasks[e].Result)
-                {
-                    Note = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(e.PlayedAtMs), local).ToString("HH:mm"),
-                }).ToList())).ToList();
-            TrackRow.MarkCurrent(groups.SelectMany(g => g), AppServices.Player.Current?.VideoId);
-            HistoryTitle.Visibility = Ui.Show(groups.Count > 0);
-            HistoryList.ItemsSource = new CollectionViewSource { Source = groups, IsSourceGrouped = true }.View;
-            MoreButton.Visibility = Ui.Show(recent.Count > shown.Count);
+            HistoryList.ItemsSource = new CollectionViewSource { Source = historyGroups, IsSourceGrouped = true }.View;
+            await AppendHistoryAsync(version);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

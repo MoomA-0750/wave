@@ -709,6 +709,9 @@ public static class DebugCommands
             case "stats":
                 Nav.Stats();
                 break;
+            case "stats-more":
+                if (Nav.Frame.Content is Views.StatsPage statsPage) statsPage.DebugMore();
+                break;
             // ---- ダウンロード（ADR-0016） ----
             case "downloads":
                 Nav.Downloads();
