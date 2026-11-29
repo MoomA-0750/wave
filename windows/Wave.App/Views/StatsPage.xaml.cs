@@ -44,7 +44,6 @@ public sealed partial class StatsPage : Page
         settingPickers = true;
         FromPicker.Date = new DateTimeOffset(customFrom.ToDateTime(TimeOnly.MinValue));
         ToPicker.Date = new DateTimeOffset(customTo.ToDateTime(TimeOnly.MinValue));
-        ConstrainPickers();
         settingPickers = false;
         Render();
         Loaded += async (_, _) =>
@@ -83,8 +82,8 @@ public sealed partial class StatsPage : Page
     }
 
     /// <summary>
-    /// 開始日と終了日の順が逆にならないようにする。開始日を終了日より後にしたら終了日を同じ日に、終了日を開始日より前にしたら開始日を同じ日に合わせ、
-    /// 選べる日の範囲（開始日は終了日まで・終了日は開始日から）も絞る。描き直しは、日付の窓が閉じ終わってから行う。
+    /// どの日も選べる。開始日を終了日より後にしたら終了日を同じ日に、終了日を開始日より前にしたら開始日を同じ日に、もう一方を合わせる。
+    /// 描き直しは、日付の窓が閉じ終わってから行う。
     /// </summary>
     private void OnRangeChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
     {
@@ -95,7 +94,6 @@ public sealed partial class StatsPage : Page
         {
             if (ReferenceEquals(sender, FromPicker) && from > to) ToPicker.Date = to = from;
             else if (ReferenceEquals(sender, ToPicker) && to < from) FromPicker.Date = from = to;
-            ConstrainPickers();
         }
         finally
         {
@@ -104,12 +102,6 @@ public sealed partial class StatsPage : Page
         customFrom = DateOnly.FromDateTime(from.DateTime);
         customTo = DateOnly.FromDateTime(to.DateTime);
         if (mode == Mode.Custom) DispatcherQueue.TryEnqueue(Render);
-    }
-
-    private void ConstrainPickers()
-    {
-        if (FromPicker.Date is { } from) ToPicker.MinDate = from;
-        if (ToPicker.Date is { } to) FromPicker.MaxDate = to;
     }
 
     /// <summary>履歴を続けて出す。今の並びの下に足すだけで、上へ戻らない。</summary>
