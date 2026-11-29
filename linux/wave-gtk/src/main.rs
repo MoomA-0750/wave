@@ -4,7 +4,7 @@ mod login;
 mod ui;
 mod video;
 
-// 画面に依らない部分は wave-desktop（QML 版と共有）。crate::playback などの名前のまま使う
+// 画面に依らない部分は wave-desktop。crate::playback などの名前のまま使う
 use wave_desktop::{ai_chat, browser_login, connect, discord_status, downloads, keyring, lang, mpris, playback, runtime, settings};
 
 use adw::prelude::*;
@@ -16,21 +16,6 @@ const APP_ID: &str = "xyz.mooma0750.wave";
 fn main() -> gtk::glib::ExitCode {
     // 画面の言語（設定の「画面の言語」か端末の言語）。文言と YouTube の hl はこれに従う
     wave_desktop::lang::init(&wave_desktop::settings::Settings::load().ui_language);
-    // QML 版（wave-qt）の「アプリの中の窓でログイン」から呼ばれる: ログインの窓だけを開き、キーリングに保存したら閉じる
-    // （WebKitGTK のログインの窓は GTK 版にしか無いので、QML 版は別の手続きとしてこれを開く）
-    if std::env::args().any(|a| a == "--login") {
-        let app = adw::Application::builder().application_id("xyz.mooma0750.wave.Login").flags(gtk::gio::ApplicationFlags::NON_UNIQUE).build();
-        app.connect_activate(|app| {
-            gtk::Window::set_default_icon_name(APP_ID);
-            let parent = adw::ApplicationWindow::builder().application(app).title("wave").build();
-            let app = app.clone();
-            login::open(&parent, move |credentials| {
-                eprintln!("login-only saved={}", credentials.is_some());
-                app.quit();
-            });
-        });
-        return app.run_with_args(&["wave-gtk"]);
-    }
     let app = adw::Application::builder().application_id(APP_ID).build();
     app.connect_activate(build_window);
     app.run()

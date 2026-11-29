@@ -1,5 +1,5 @@
 //! 曲に重ねる MV（音を消した映像。Windows の MusicVideoPlayer と同じ）。音は Player が鳴らし、映像は音の位置に合わせ続ける。
-//! 映像の出口（sink）は画面の側が渡す（GTK 版は gtk4paintablesink、QML 版は appsink で絵を受け取って描く）。
+//! 映像の出口（sink）は画面の側が渡す（GTK 版は gtk4paintablesink）。
 
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};

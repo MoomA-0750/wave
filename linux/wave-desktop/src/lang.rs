@@ -53,7 +53,7 @@ fn length_in(ja: bool, seconds: u32) -> String {
     }
 }
 
-/// 並べ方の名前（画面の言語で。日本語は wave-core の名前のまま。GTK 版・QML 版で同じ）。
+/// 並べ方の名前（画面の言語で。日本語は wave-core の名前のまま。）。
 pub fn sort_label(key: SortKey) -> &'static str {
     let en = match key {
         SortKey::Custom => "Custom order",

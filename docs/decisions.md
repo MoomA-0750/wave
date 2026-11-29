@@ -1606,3 +1606,8 @@
 - 聴取ログに画像は無いので、画面に出す行だけを YouTube Music で検索してアートワークと再生用の ID を見つけ、`listen-art.json` に覚える（通信の失敗は覚えず、次に開いたとき探し直す）。Spotify の曲で見つからないものは画像なし・再生なし
 - 同日: Spotify からの移行の突き合わせ結果（Spotify の曲 → YouTube Music の曲）を、統計の曲の解決（`listen-art.json`）に取り込む。Spotify の再生履歴は曲名とアーティストしか持たないので、移行で本人が確かめた一致を使えば、検索の誤りなく再生とアートワークが付く。自信のない自動の候補（要確認）は使わない
 - 同日（Windows）: 再生できない曲（Unplayable・最近拒否された曲）を選んだとき、前の曲の音を再生部品に残したままにしていた。表示は再生できなかった曲のまま、シークバーが前の曲の位置で動き、再生ボタンで前の曲が鳴り出した。鳴らせなかった時点で音を外し（`AbandonLoad`）、再生ボタンはその曲を読み直す（また再生できない旨が出る）ようにした。Android・Mac・Linux の同じ経路は未確認
+
+## 2026-11-30 Linux 版の QML の画面（wave-qt）を捨て、GTK 版だけにした
+- 本人の頼み。2026-11-09 の決定（QML の画面を足す）を取り下げる。以降の機能の追加を GTK 版の1つに絞るため
+- 消したもの: `linux/wave-qt`（STATUS.md を含む）、`scripts/shot-qt.sh`・`scripts/test-chooser.sh`、wave-desktop の `omarchy_theme`（QML 版の色合わせ）・`desktop_notify`（GApplication の無い QML 版の通知）、wave-gtk の `--login`（QML 版のためのログインの窓だけの起動）。選び役 `scripts/wave` は wave-gtk に置き換わるだけの入口にした（既に入れてあるランチャーの項目を壊さないため）。`install.sh` は `--qt`・`--uninstall-qt` をやめ、`--uninstall` は以前入れた wave-qt も外す
+- 過去の決定の記録（2026-11-09〜13 の QML 版の項目）は、経緯なのでそのまま残す

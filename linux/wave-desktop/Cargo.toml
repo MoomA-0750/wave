@@ -3,7 +3,7 @@ name = "wave-desktop"
 version = "0.1.0"
 edition = "2024"
 
-# 画面に依らない部分。GTK・libadwaita・WebKit・Qt には依らない（glib・gio・GStreamer は使う）。
+# 画面に依らない部分。GTK・libadwaita・WebKit には依らない（glib・gio・GStreamer は使う）。
 [dependencies]
 libc = "0.2"
 aes = "0.8"

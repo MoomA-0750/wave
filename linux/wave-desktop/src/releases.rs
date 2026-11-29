@@ -164,7 +164,7 @@ thread_local! {
     static NOTIFIER: RefCell<Option<Box<dyn Fn(&NewRelease)>>> = const { RefCell::new(None) };
 }
 
-/// 新作の知らせ方を決める（QML 版は GApplication を持たないので、freedesktop の通知を直に送る）。
+/// 新作の知らせ方を決める。
 pub fn set_notifier(notify: impl Fn(&NewRelease) + 'static) {
     NOTIFIER.with(|n| *n.borrow_mut() = Some(Box::new(notify)));
 }

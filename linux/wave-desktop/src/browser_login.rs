@@ -87,7 +87,7 @@ pub fn find(home: &Path) -> Vec<Profile> {
     out
 }
 
-/// 選んだブラウザのログインを読み、music.youtube.com を1度開いて確かめてから、キーリングに保存する（GTK 版・QML 版の「ブラウザのログインを使う」）。
+/// 選んだブラウザのログインを読み、music.youtube.com を1度開いて確かめてから、キーリングに保存する（「ブラウザのログインを使う」）。
 pub async fn use_profile(profile: &Profile) -> Result<wave_core::credentials::Credentials, String> {
     let cookie = read_cookie(profile).await?;
     let (visitor, data_sync) = page_config(cookie.clone()).await?;

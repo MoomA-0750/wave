@@ -1634,7 +1634,7 @@ thread_local! {
     static FOREGROUND: RefCell<Option<Box<dyn Fn() -> bool>>> = const { RefCell::new(None) };
 }
 
-/// 窓が前面にあるかを答える関数を渡す（GTK 版・QML 版がそれぞれの窓で答える）。
+/// 窓が前面にあるかを答える関数を渡す（画面の側が窓で答える）。
 pub fn set_foreground(check: impl Fn() -> bool + 'static) {
     FOREGROUND.with(|f| *f.borrow_mut() = Some(Box::new(check)));
 }
