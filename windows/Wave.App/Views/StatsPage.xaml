@@ -7,6 +7,11 @@
         <StackPanel Padding="24,32,24,24" Spacing="8">
             <TextBlock Text="{x:Bind app:L.T('統計', 'Stats')}" FontSize="48" FontWeight="Bold" Margin="12,0,12,0" />
             <StackPanel x:Name="PeriodBar" Orientation="Horizontal" Spacing="6" Margin="12,8,12,0" />
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="12,4,12,0">
+                <Button Content="{x:Bind app:L.T('Google のデータから取り込む', 'Import from Google data')}" Click="OnImportTakeout"
+                        ToolTipService.ToolTip="{x:Bind app:L.T('Google のデータのダウンロード（Takeout）で、YouTube の履歴を JSON 形式で書き出した ZIP か watch-history.json を選びます。古い期間も入ります', 'Pick the ZIP or watch-history.json from Google Takeout (YouTube history, JSON format). Older periods are included')}" />
+                <TextBlock x:Name="ImportText" Style="{StaticResource SubtleTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
             <TextBlock x:Name="EmptyText" Style="{StaticResource SubtleTextStyle}" Margin="12,8,12,0" Visibility="Collapsed" />
             <StackPanel x:Name="Body" Spacing="20" Margin="12,12,12,0" />
         </StackPanel>

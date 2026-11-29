@@ -694,6 +694,15 @@ public static class DebugCommands
                     if (c.Remote is { } r) AppPaths.Log($"debug connect remote device={r.DeviceLabel} title={r.Title} playing={r.Playing} positionMs={r.PositionMs} online={r.Online}");
                     break;
                 }
+            case "history-shape":
+            {
+                var shape = await AppServices.Music.HistoryContinuationPathsAsync();
+                AppPaths.Log("debug history-shape " + (shape.IsOk ? string.Join(" ; ", shape.Value!.Distinct().Take(20)) : "failed " + shape.Failure));
+                break;
+            }
+            case "stats":
+                Nav.Stats();
+                break;
             // ---- ダウンロード（ADR-0016） ----
             case "downloads":
                 Nav.Downloads();

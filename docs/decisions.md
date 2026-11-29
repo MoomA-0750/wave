@@ -1592,3 +1592,7 @@
 ## 2026-11-29 ライブラリのソースのプルダウン（Windows）
 - 本人の判断（案 A 系）。見出しの横に「YouTube Music ▾」を置き、RSS を選ぶと RSS の番組だけ・種類のチップ無し。YouTube Music では RSS の番組を出さない（前は混ぜていた）。選びは `Settings.LibrarySource`
 - 確かめ: Windows でビルドが通り、ボタンが見出しの横に出るのを画面で見た。メニューを開いて選ぶ操作は、to-fu の画面操作の座標が合わず未確認
+
+## 2026-11-29 統計: YouTube の履歴の窓口は直近 200 曲だけ。古い期間は Takeout から
+- 再生履歴（FEmusic_history）の応答は、この口座で 2 区切り（今日・昨日）200 曲で、続きのページ（continuation）が無かった（開発用命令 `history-shape` で応答の中の continuation を探して確かめた）。窓口から古い期間は取れない
+- 対策: 裏で 3 時間おきに取り込んで取りこぼしを減らす（`ListenHistorySync`）。古い期間は Google Takeout の YouTube 視聴履歴（JSON）を統計ページから取り込む（`TakeoutImport`、時刻は正確）。Spotify の履歴（ADR-0018 の 5）は別に取り込む

@@ -220,6 +220,32 @@ public sealed class MusicRepository(InnerTubeClient client, LiveClient? live = n
         return ApiResult<List<T>>.Ok(items.DistinctBy(key).ToList());
     }
 
+    /// <summary>開発用: 再生履歴の応答の中で「continuation」を含む場所（パス）を返す。続きのページの付き方を調べるのに使う。</summary>
+    public Task<ApiResult<List<string>>> HistoryContinuationPathsAsync(CancellationToken cancel = default) =>
+        LoggedInBrowseAsync(History, null, root =>
+        {
+            var found = new List<string>();
+            void Walk(JsonNode? node, string path)
+            {
+                switch (node)
+                {
+                    case JsonObject o:
+                        foreach (var (k, v) in o)
+                        {
+                            var p = path + "/" + k;
+                            if (k.Contains("ontinuation", StringComparison.OrdinalIgnoreCase)) found.Add(p + (v is JsonValue ? "=value" : ""));
+                            Walk(v, p);
+                        }
+                        break;
+                    case JsonArray a:
+                        for (var i = 0; i < a.Count; i++) if (i < 2 || i >= a.Count - 2) Walk(a[i], path + "[" + (i < 2 ? i : "last" + (a.Count - 1 - i)) + "]");
+                        break;
+                }
+            }
+            Walk(root, "");
+            return found;
+        }, cancel);
+
     public Task<ApiResult<HistoryPage>> HistoryAsync(string? continuation = null, CancellationToken cancel = default) =>
         LoggedInBrowseAsync(History, continuation, MusicParsers.HistoryPage, cancel);
 

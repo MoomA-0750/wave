@@ -63,4 +63,22 @@ public class ListenStatsTests
         var entries = HistoryImport.ToEntries(sections, Now, TimeZoneInfo.Utc, existing);
         Assert.Equal(["yth:b:20261129:1", "yth:b:20261129:2"], entries.Select(e => e.Id).ToArray());
     }
+
+    [Fact]
+    public void TakeoutKeepsOnlyYouTubeMusicWatchesWithTheirExactTimes()
+    {
+        const string json = """
+            [
+              {"header":"YouTube Music","title":"Watched 曲A","titleUrl":"https://music.youtube.com/watch?v=abcdefghijk","subtitles":[{"name":"X - Topic"}],"time":"2025-03-01T10:00:00.000Z"},
+              {"header":"YouTube","title":"動画を視聴しました","titleUrl":"https://www.youtube.com/watch?v=zzzzzzzzzzz","time":"2025-03-01T11:00:00.000Z"},
+              {"header":"YouTube Music","title":"曲B を視聴しました","titleUrl":"https://music.youtube.com/watch?v=bbbbbbbbbbb","time":"2025-03-02T10:00:00.000Z"}
+            ]
+            """;
+        var r = TakeoutImport.Parse(json);
+        Assert.Equal(2, r.Entries.Count);
+        Assert.Equal(1, r.Skipped);
+        Assert.Equal(("曲A", "X"), (r.Entries[0].Title, r.Entries[0].Artist));
+        Assert.Equal("曲B", r.Entries[1].Title);
+        Assert.Equal(DateTimeOffset.Parse("2025-03-01T10:00:00Z").ToUnixTimeMilliseconds(), r.Entries[0].PlayedAtMs);
+    }
 }

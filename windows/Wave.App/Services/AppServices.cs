@@ -83,6 +83,7 @@ public static class AppServices
         Player = new PlayerService(ui);
         Downloads = new Downloads(ui);
         Listens = new ListenStore();
+        _ = ListenHistorySync.LoopAsync();
         Account.Restore();
         // 前回のキューを、再生を始めずに戻す（同じログインのときだけ）
         Player.RestoreSavedQueue();

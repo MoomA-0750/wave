@@ -18,16 +18,47 @@ public sealed partial class StatsPage : Page
         Loaded += async (_, _) => await ImportHistoryAsync();
     }
 
-    /// <summary>YouTube Music の再生履歴（全端末ぶん）を取り込む。ログイン中だけ。日付は区切りから決めるので大まか（HistoryImport）。</summary>
+    /// <summary>開いたときにも履歴を取り込む（裏でも定期的に取り込んでいる。ListenHistorySync）。</summary>
     private async Task ImportHistoryAsync()
     {
-        if (!AppServices.Settings.RecordListens || !AppServices.Client.IsLoggedIn) return;
-        var result = await AppServices.Music.HistoryAsync();
-        if (!result.IsOk) return;
-        var entries = HistoryImport.ToEntries(result.Value!.Sections, DateTimeOffset.UtcNow, TimeZoneInfo.Local, AppServices.Listens.Entries);
-        var added = AppServices.Listens.Import(entries);
-        AppPaths.Log($"stats history import added={added}");
-        if (added > 0) Render();
+        if (await ListenHistorySync.RunAsync() > 0) Render();
+    }
+
+    private async void OnImportTakeout(object sender, RoutedEventArgs e)
+    {
+        if (App.Window is null) return;
+        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(App.Window.AppWindow.Id);
+        picker.FileTypeFilter.Add(".zip");
+        picker.FileTypeFilter.Add(".json");
+        var file = await picker.PickSingleFileAsync();
+        if (file?.Path is not { Length: > 0 } path) return;
+        try
+        {
+            var json = await Task.Run(() => ReadWatchHistory(path));
+            if (json is null)
+            {
+                ImportText.Text = L.T("watch-history.json が見つかりません。Takeout の書き出しで形式を「JSON」にしてください", "watch-history.json not found. Export the history in JSON format");
+                return;
+            }
+            var result = await Task.Run(() => TakeoutImport.Parse(json));
+            var added = AppServices.Listens.Import(result.Entries);
+            ImportText.Text = L.T($"{added} 件を取り込みました（YouTube Music 以外などの {result.Skipped} 件は飛ばしました）", $"Imported {added} plays (skipped {result.Skipped} other items)");
+            Render();
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            ImportText.Text = L.T("読み込めませんでした", "Couldn't read the file");
+        }
+    }
+
+    private static string? ReadWatchHistory(string path)
+    {
+        if (!path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return File.ReadAllText(path);
+        using var zip = System.IO.Compression.ZipFile.OpenRead(path);
+        var entry = zip.Entries.FirstOrDefault(en => en.FullName.EndsWith("watch-history.json", StringComparison.OrdinalIgnoreCase));
+        if (entry is null) return null;
+        using var reader = new StreamReader(entry.Open());
+        return reader.ReadToEnd();
     }
 
     private void Render()
