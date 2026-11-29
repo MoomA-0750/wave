@@ -1,18 +1,41 @@
 <Page x:Class="Wave.App.Views.StatsPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:app="using:Wave.App">
-    <!-- 統計（ADR-0018）: 聴いた回数・時間・連続日数・よく聴く曲とアーティスト・端末別。この端末の記録から作る -->
-    <ScrollViewer>
-        <StackPanel Padding="24,32,24,24" Spacing="8">
-            <TextBlock Text="{x:Bind app:L.T('統計', 'Stats')}" FontSize="48" FontWeight="Bold" Margin="12,0,12,0" />
-            <StackPanel x:Name="PeriodBar" Orientation="Horizontal" Spacing="6" Margin="12,8,12,0" />
-            <StackPanel Orientation="Horizontal" Spacing="12" Margin="12,4,12,0">
-                <Button Content="{x:Bind app:L.T('履歴を取り込む（Google・Spotify）', 'Import history (Google, Spotify)')}" Click="OnImportTakeout" />
-                <TextBlock x:Name="ImportText" Style="{StaticResource SubtleTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+      xmlns:app="using:Wave.App"
+      xmlns:local="using:Wave.App.Views">
+    <!-- 統計と再生履歴（ADR-0018）: 上に回数・時間・連続日数・よく聴く曲とアーティスト・端末別、下に聴いた順の履歴。同じ聴取ログから作る -->
+    <ListView x:Name="HistoryList" ItemTemplate="{StaticResource TrackRowTemplate}" ItemContainerStyle="{StaticResource TrackListItemStyle}"
+              SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnItemClick" Padding="12,0,12,24">
+        <ListView.Header>
+            <StackPanel Padding="12,32,12,0" Spacing="8">
+                <TextBlock Text="{x:Bind app:L.T('統計', 'Stats')}" FontSize="48" FontWeight="Bold" />
+                <StackPanel x:Name="PeriodBar" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0" />
+                <StackPanel x:Name="RangeBar" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <CalendarDatePicker x:Name="FromPicker" DateChanged="OnRangeChanged" PlaceholderText="{x:Bind app:L.T('開始日', 'From')}" />
+                    <TextBlock Text="{x:Bind app:L.T('から', 'to')}" VerticalAlignment="Center" Style="{StaticResource SubtleTextStyle}" />
+                    <CalendarDatePicker x:Name="ToPicker" DateChanged="OnRangeChanged" PlaceholderText="{x:Bind app:L.T('終了日', 'To')}" />
+                    <TextBlock Text="{x:Bind app:L.T('まで（この日を含む）', '(inclusive)')}" VerticalAlignment="Center" Style="{StaticResource SubtleTextStyle}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Content="{x:Bind app:L.T('履歴を取り込む（Google・Spotify）', 'Import history (Google, Spotify)')}" Click="OnImportTakeout" />
+                    <ProgressRing x:Name="LoadingRing" IsActive="False" Width="20" Height="20" />
+                </StackPanel>
+                <TextBlock x:Name="EmptyText" Style="{StaticResource SubtleTextStyle}" Visibility="Collapsed" />
+                <StackPanel x:Name="Body" Spacing="20" Margin="0,12,0,0" />
+                <TextBlock x:Name="HistoryTitle" Text="{x:Bind app:L.T('再生履歴', 'History')}" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="18" Margin="0,8,0,4" Visibility="Collapsed" />
             </StackPanel>
-            <TextBlock x:Name="EmptyText" Style="{StaticResource SubtleTextStyle}" Margin="12,8,12,0" Visibility="Collapsed" />
-            <StackPanel x:Name="Body" Spacing="20" Margin="12,12,12,0" />
-        </StackPanel>
-    </ScrollViewer>
+        </ListView.Header>
+        <ListView.GroupStyle>
+            <GroupStyle>
+                <GroupStyle.HeaderTemplate>
+                    <DataTemplate x:DataType="local:HistoryGroup">
+                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    </DataTemplate>
+                </GroupStyle.HeaderTemplate>
+            </GroupStyle>
+        </ListView.GroupStyle>
+        <ListView.Footer>
+            <Button x:Name="MoreButton" Content="{x:Bind app:L.T('もっと見る', 'Show more')}" Click="OnMore" Margin="0,12,0,0" Visibility="Collapsed" />
+        </ListView.Footer>
+    </ListView>
 </Page>

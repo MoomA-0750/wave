@@ -1,19 +1,46 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Wave.App.Controls;
 using Wave.App.Services;
+using Wave.Core.Music;
 using Wave.Core.Stats;
 
 namespace Wave.App.Views;
 
-/// <summary>統計の画面。期間（7日・30日・1年・すべて）で、回数・時間・連続日数・よく聴く曲とアーティスト・端末別を出す。</summary>
+/// <summary>再生履歴の区切り（「今日」など）。</summary>
+public sealed class HistoryGroup(string title, IEnumerable<TrackRow> rows) : List<TrackRow>(rows)
+{
+    public string Title { get; } = title;
+}
+
+/// <summary>
+/// 統計と再生履歴の画面。期間（7日・30日・1年・すべて・日付の範囲）で、回数・時間・連続日数・よく聴く曲とアーティスト・端末別を出し、
+/// 下に同じ期間の聴いた順の履歴を並べる。曲の行は、アルバムなどの曲の一覧と同じ行（文字の大きさ・アートワーク）。
+/// </summary>
 public sealed partial class StatsPage : Page
 {
-    private StatsPeriod period = StatsPeriod.Month;
+    private enum Mode { Week, Month, Year, All, Custom }
+
+    private const int HistoryStep = 100;
+    private Mode mode = Mode.Month;
+    private DateOnly customFrom = DateOnly.FromDateTime(DateTime.Today.AddDays(-30));
+    private DateOnly customTo = DateOnly.FromDateTime(DateTime.Today);
+    private int historyLimit = HistoryStep;
+    private int renderVersion;
+    private bool settingPickers;
 
     public StatsPage()
     {
         InitializeComponent();
+        settingPickers = true;
+        FromPicker.Date = new DateTimeOffset(customFrom.ToDateTime(TimeOnly.MinValue));
+        ToPicker.Date = new DateTimeOffset(customTo.ToDateTime(TimeOnly.MinValue));
+        settingPickers = false;
         Render();
         Loaded += async (_, _) => await ImportHistoryAsync();
     }
@@ -22,6 +49,39 @@ public sealed partial class StatsPage : Page
     private async Task ImportHistoryAsync()
     {
         if (await ListenHistorySync.RunAsync() > 0) Render();
+    }
+
+    private void OnRangeChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
+    {
+        if (settingPickers) return;
+        if (FromPicker.Date is { } from) customFrom = DateOnly.FromDateTime(from.DateTime);
+        if (ToPicker.Date is { } to) customTo = DateOnly.FromDateTime(to.DateTime);
+        if (mode == Mode.Custom) Render();
+    }
+
+    private void OnMore(object sender, RoutedEventArgs e)
+    {
+        historyLimit += HistoryStep;
+        Render();
+    }
+
+    /// <summary>曲の行を押したら再生する（履歴の一覧）。Spotify の取り込みで YouTube Music に見つからなかった曲は再生できない。</summary>
+    private void OnItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is TrackRow row) Play(row);
+    }
+
+    private static void Play(TrackRow row)
+    {
+        if (!row.Song.VideoId.StartsWith("spotify:", StringComparison.Ordinal)) AppServices.Player.PlaySong(row.Song);
+    }
+
+    /// <summary>よく聴く曲の行（ItemsControl）。行の「その他」ボタンを押したときは再生しない。</summary>
+    private void OnTopSongTapped(object sender, TappedRoutedEventArgs e)
+    {
+        for (var d = e.OriginalSource as DependencyObject; d is not null; d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d))
+            if (d is Button) return;
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is TrackRow row) Play(row);
     }
 
     private const string TakeoutUrl = "https://takeout.google.com/";
@@ -150,43 +210,115 @@ public sealed partial class StatsPage : Page
 
     private static bool IsHistoryName(string name) => name.EndsWith("watch-history.json", StringComparison.OrdinalIgnoreCase) || SpotifyHistoryImport.IsHistoryFile(name);
 
-    private void Render()
+    private (long Since, long Until) Range(DateTimeOffset now)
     {
+        var until = now.ToUnixTimeMilliseconds();
+        return mode switch
+        {
+            Mode.Week => (now.AddDays(-7).ToUnixTimeMilliseconds(), until),
+            Mode.Month => (now.AddDays(-30).ToUnixTimeMilliseconds(), until),
+            Mode.Year => (now.AddDays(-365).ToUnixTimeMilliseconds(), until),
+            Mode.Custom => ListenStats.RangeMs(customFrom, customTo, TimeZoneInfo.Local),
+            _ => (long.MinValue, until),
+        };
+    }
+
+    private async void Render()
+    {
+        var version = ++renderVersion;
         PeriodBar.Children.Clear();
         foreach (var (value, title) in new[]
                  {
-                     (StatsPeriod.Week, L.T("7日", "7 days")), (StatsPeriod.Month, L.T("30日", "30 days")),
-                     (StatsPeriod.Year, L.T("1年", "1 year")), (StatsPeriod.All, L.T("すべて", "All time")),
+                     (Mode.Week, L.T("7日", "7 days")), (Mode.Month, L.T("30日", "30 days")), (Mode.Year, L.T("1年", "1 year")),
+                     (Mode.All, L.T("すべて", "All time")), (Mode.Custom, L.T("期間を指定", "Custom range")),
                  })
         {
-            var chip = new ToggleButton { Content = title, IsChecked = period == value, CornerRadius = new CornerRadius(14), Padding = new Thickness(10, 4, 10, 5) };
+            var chip = new ToggleButton { Content = title, IsChecked = mode == value, CornerRadius = new CornerRadius(14), Padding = new Thickness(10, 4, 10, 5) };
             chip.Click += (_, _) =>
             {
-                period = value;
+                mode = value;
+                historyLimit = HistoryStep;
                 Render();
             };
             PeriodBar.Children.Add(chip);
         }
+        RangeBar.Visibility = Ui.Show(mode == Mode.Custom);
         Body.Children.Clear();
+        HistoryList.ItemsSource = null;
+        HistoryTitle.Visibility = Visibility.Collapsed;
+        MoreButton.Visibility = Visibility.Collapsed;
         var entries = AppServices.Listens.Entries;
         EmptyText.Visibility = Ui.Show(entries.Count == 0);
         EmptyText.Text = AppServices.Settings.RecordListens
             ? L.T("まだ記録がありません。曲を30秒（短い曲は半分）聴くと、ここに数えられます。", "Nothing recorded yet. A song counts once you've listened to 30 seconds (half for short ones).")
             : L.T("聴いた記録は切ってあります（設定）。", "Listening history is turned off (Settings).");
         if (entries.Count == 0) return;
-        var s = ListenStats.Summarize(entries, period, DateTimeOffset.UtcNow, TimeZoneInfo.Local);
+
+        var now = DateTimeOffset.UtcNow;
+        var s = mode == Mode.Custom
+            ? ListenStats.Summarize(entries, customFrom, customTo, now, TimeZoneInfo.Local)
+            : ListenStats.Summarize(entries, mode switch { Mode.Week => StatsPeriod.Week, Mode.Month => StatsPeriod.Month, Mode.Year => StatsPeriod.Year, _ => StatsPeriod.All }, now, TimeZoneInfo.Local);
         var tiles = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 32 };
         tiles.Children.Add(Tile(s.Plays.ToString(), L.T("回聴いた", "plays")));
         tiles.Children.Add(Tile(Duration(s.Seconds), L.T("聴いた時間", "listening time")));
         tiles.Children.Add(Tile(s.DistinctSongs.ToString(), L.T("曲", "songs")));
         tiles.Children.Add(Tile($"{s.CurrentStreak} / {s.LongestStreak}", L.T("連続日数（今 / 最長）", "streak days (now / best)")));
+        Body.Children.Add(tiles);
         if (s.LongestStart is { } from && s.LongestEnd is { } to)
             Body.Children.Add(new TextBlock { Text = L.T($"最長の連続は {from:yyyy-MM-dd} 〜 {to:yyyy-MM-dd}（期間にかかわらず全記録から数えた日数。この間は毎日 1 曲以上）", $"Longest streak: {from:yyyy-MM-dd} to {to:yyyy-MM-dd} (counted over all records, regardless of the period above)"), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["SubtleTextStyle"] });
-        Body.Children.Add(tiles);
-        Body.Children.Add(Section(L.T("よく聴く曲", "Top songs"), s.TopSongs, withSub: true));
-        Body.Children.Add(Section(L.T("よく聴くアーティスト", "Top artists"), s.TopArtists, withSub: false));
-        if (s.ByDevice.Count > 0)
-            Body.Children.Add(Section(L.T("端末別", "By device"), s.ByDevice.Select(r => r with { Name = DeviceName(r.Name) }).ToList(), withSub: false));
+
+        var (since, until) = Range(now);
+        var recent = entries.Where(e => e.PlayedAtMs >= since && e.PlayedAtMs <= until).OrderByDescending(e => e.PlayedAtMs).ToList();
+        var shown = recent.Take(historyLimit).ToList();
+
+        // アートワークと再生できる曲を探す（覚えてあるものは待たない）。終わるまで輪を回す
+        LoadingRing.IsActive = true;
+        try
+        {
+            var firstOf = entries.GroupBy(e => e.VideoId).ToDictionary(g => g.Key, g => g.First());
+            var artistRep = new Dictionary<string, ListenEntry>();
+            foreach (var r in s.TopArtists) artistRep[r.Key] = entries.First(e => e.Artist == r.Key);
+            var topSongEntries = s.TopSongs.Select(r => firstOf[r.Key]).ToList();
+            var songTasks = topSongEntries.Concat(shown).Distinct().ToDictionary(e => e, e => ListenArtwork.SongAsync(e));
+            var artistTasks = artistRep.ToDictionary(kv => kv.Key, kv => ListenArtwork.SongAsync(kv.Value));
+            await Task.WhenAll(songTasks.Values.Concat(artistTasks.Values));
+            ListenArtwork.Save();
+            if (version != renderVersion) return;
+
+            var n = 1;
+            var topRows = s.TopSongs.Select(r => new TrackRow(n++, songTasks[firstOf[r.Key]].Result) { Note = L.T($"{r.Plays} 回", $"{r.Plays} plays"), ShowAlbum = true }).ToList();
+            TrackRow.MarkCurrent(topRows, AppServices.Player.Current?.VideoId);
+            Body.Children.Add(SongSection(L.T("よく聴く曲", "Top songs"), topRows));
+            Body.Children.Add(ArtistSection(L.T("よく聴くアーティスト", "Top artists"), s.TopArtists, artistTasks));
+            if (s.ByDevice.Count > 0)
+                Body.Children.Add(DeviceSection(L.T("端末別", "By device"), s.ByDevice));
+
+            n = 1;
+            var local = TimeZoneInfo.Local;
+            var groups = shown.GroupBy(e => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(e.PlayedAtMs), local).Date))
+                .Select(g => new HistoryGroup(DayTitle(g.Key), g.Select(e => new TrackRow(n++, songTasks[e].Result)
+                {
+                    Note = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(e.PlayedAtMs), local).ToString("HH:mm"),
+                }).ToList())).ToList();
+            TrackRow.MarkCurrent(groups.SelectMany(g => g), AppServices.Player.Current?.VideoId);
+            HistoryTitle.Visibility = Ui.Show(groups.Count > 0);
+            HistoryList.ItemsSource = new CollectionViewSource { Source = groups, IsSourceGrouped = true }.View;
+            MoreButton.Visibility = Ui.Show(recent.Count > shown.Count);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppPaths.Log($"stats render failed {ex.GetType().Name} {ex.Message}");
+        }
+        finally
+        {
+            if (version == renderVersion) LoadingRing.IsActive = false;
+        }
+    }
+
+    private static string DayTitle(DateOnly day)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return day == today ? L.T("今日", "Today") : day == today.AddDays(-1) ? L.T("昨日", "Yesterday") : day.ToString(L.T("yyyy年M月d日", "MMM d, yyyy"));
     }
 
     private static string DeviceName(string id) => id.StartsWith(SpotifyHistoryImport.DevicePrefix, StringComparison.Ordinal) ? "Spotify（" + id[SpotifyHistoryImport.DevicePrefix.Length..] + "）" : id == TakeoutImport.DeviceId ? L.T("Google のデータ（Takeout）", "Google data (Takeout)") : id == HistoryImport.DeviceId ? L.T("YouTube Music の履歴（全端末）", "YouTube Music history (all devices)") : id == AppServices.Listens.DeviceId ? L.T("この端末", "This device") : L.T("端末 ", "Device ") + id[..Math.Min(6, id.Length)];
@@ -201,27 +333,58 @@ public sealed partial class StatsPage : Page
         return tile;
     }
 
-    private static StackPanel Section(string title, IReadOnlyList<Ranked> rows, bool withSub)
+    private static TextBlock SectionTitle(string title) =>
+        new() { Text = title, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], FontSize = 18, Margin = new Thickness(0, 0, 0, 4) };
+
+    /// <summary>曲の行は、アルバムなどの曲の一覧と同じ行の見た目（TrackRowTemplate）で並べる。</summary>
+    private StackPanel SongSection(string title, IReadOnlyList<TrackRow> rows)
     {
         var section = new StackPanel { Spacing = 4 };
-        section.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], FontSize = 18, Margin = new Thickness(0, 0, 0, 4) });
+        section.Children.Add(SectionTitle(title));
+        var list = new ItemsControl { ItemTemplate = (DataTemplate)Application.Current.Resources["TrackRowTemplate"], ItemsSource = rows };
+        list.Tapped += OnTopSongTapped;
+        section.Children.Add(list);
+        return section;
+    }
+
+    private static StackPanel ArtistSection(string title, IReadOnlyList<Ranked> rows, Dictionary<string, Task<Song>> art)
+    {
+        var section = new StackPanel { Spacing = 0 };
+        section.Children.Add(SectionTitle(title));
         var rank = 1;
         foreach (var r in rows)
-        {
-            var line = new Grid { ColumnSpacing = 12 };
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var number = new TextBlock { Text = (rank++).ToString(), Style = (Style)Application.Current.Resources["SubtleTextStyle"] };
-            var name = new TextBlock { Text = withSub && r.Sub is { Length: > 0 } ? $"{r.Name} • {r.Sub}" : r.Name, TextTrimming = TextTrimming.CharacterEllipsis };
-            var count = new TextBlock { Text = L.T($"{r.Plays} 回", $"{r.Plays} plays"), Style = (Style)Application.Current.Resources["SubtleTextStyle"] };
-            Grid.SetColumn(name, 1);
-            Grid.SetColumn(count, 2);
-            line.Children.Add(number);
-            line.Children.Add(name);
-            line.Children.Add(count);
-            section.Children.Add(line);
-        }
+            section.Children.Add(Row((rank++).ToString(), Ui.Small(art[r.Key].Result.ThumbnailUrl), true, r.Name, L.T($"{r.Plays} 回 • {Duration(r.Seconds)}", $"{r.Plays} plays • {Duration(r.Seconds)}"), null));
         return section;
+    }
+
+    private static StackPanel DeviceSection(string title, IReadOnlyList<Ranked> rows)
+    {
+        var section = new StackPanel { Spacing = 0 };
+        section.Children.Add(SectionTitle(title));
+        var rank = 1;
+        foreach (var r in rows)
+            section.Children.Add(Row((rank++).ToString(), null, false, DeviceName(r.Name), L.T($"{r.Plays} 回 • {Duration(r.Seconds)}", $"{r.Plays} plays • {Duration(r.Seconds)}"), "\uE770"));
+        return section;
+    }
+
+    /// <summary>曲の行と同じ寸法（高さ 56・順位 32・画像 40）の行。画像が無いものはアイコン。</summary>
+    private static Grid Row(string number, ImageSource? image, bool round, string name, string detail, string? glyph)
+    {
+        var grid = new Grid { Height = 56, ColumnSpacing = 12 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(new TextBlock { Text = number, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        var art = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(round ? 20 : 4), Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"] };
+        if (image is not null) art.Child = new Image { Source = image, Stretch = Stretch.UniformToFill };
+        else if (glyph is not null) art.Child = new FontIcon { Glyph = glyph, FontSize = 18 };
+        Grid.SetColumn(art, 1);
+        grid.Children.Add(art);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new TextBlock { Text = detail, Style = (Style)Application.Current.Resources["SubtleTextStyle"] });
+        Grid.SetColumn(text, 2);
+        grid.Children.Add(text);
+        return grid;
     }
 }

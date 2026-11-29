@@ -21,7 +21,7 @@ public enum StatsPeriod
     All,
 }
 
-public sealed record Ranked(string Name, string? Sub, int Plays, long Seconds);
+public sealed record Ranked(string Name, string? Sub, int Plays, long Seconds, string Key = "");
 
 public sealed record StatsSummary(
     int Plays,
@@ -54,7 +54,26 @@ public static class ListenStats
             StatsPeriod.Year => now.AddDays(-365).ToUnixTimeMilliseconds(),
             _ => long.MinValue,
         };
-        var inRange = all.Where(e => e.PlayedAtMs >= since && e.PlayedAtMs <= now.ToUnixTimeMilliseconds()).ToList();
+        return Summarize(all, since, now.ToUnixTimeMilliseconds(), now, zone, top);
+    }
+
+    /// <summary>from の日の始まりから to の日の終わりまで（どちらも端末の時間帯の日付。両端を含む）。</summary>
+    public static StatsSummary Summarize(IReadOnlyList<ListenEntry> all, DateOnly from, DateOnly to, DateTimeOffset now, TimeZoneInfo zone, int top = 10)
+    {
+        var (since, until) = RangeMs(from, to, zone);
+        return Summarize(all, since, until, now, zone, top);
+    }
+
+    public static (long SinceMs, long UntilMs) RangeMs(DateOnly from, DateOnly to, TimeZoneInfo zone)
+    {
+        if (to < from) (from, to) = (to, from);
+        long At(DateOnly d) => new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), zone.GetUtcOffset(d.ToDateTime(TimeOnly.MinValue))).ToUnixTimeMilliseconds();
+        return (At(from), At(to.AddDays(1)) - 1);
+    }
+
+    private static StatsSummary Summarize(IReadOnlyList<ListenEntry> all, long since, long until, DateTimeOffset now, TimeZoneInfo zone, int top)
+    {
+        var inRange = all.Where(e => e.PlayedAtMs >= since && e.PlayedAtMs <= until).ToList();
         var (current, longest, longestStart, longestEnd) = Streaks(all, now, zone);
         return new StatsSummary(
             inRange.Count,
@@ -72,7 +91,7 @@ public static class ListenStats
 
     private static List<Ranked> Rank(List<ListenEntry> entries, Func<ListenEntry, string> key, Func<ListenEntry, string> name, Func<ListenEntry, string?> sub, int top) =>
         entries.GroupBy(key)
-            .Select(g => new Ranked(name(g.First()), sub(g.First()), g.Count(), g.Sum(e => (long)e.ListenedSeconds)))
+            .Select(g => new Ranked(name(g.First()), sub(g.First()), g.Count(), g.Sum(e => (long)e.ListenedSeconds), g.Key))
             .OrderByDescending(r => r.Plays).ThenByDescending(r => r.Seconds).ThenBy(r => r.Name, StringComparer.Ordinal)
             .Take(top).ToList();
 

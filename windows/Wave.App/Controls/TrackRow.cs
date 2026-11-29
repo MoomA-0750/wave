@@ -55,7 +55,9 @@ public sealed partial class TrackRow : ObservableObject
         };
     }
 
-    public string AlbumTitle => Song.Album?.Title ?? "";
+    /// <summary>アルバムの列の頭に添える短い文（統計の「3 回」「14:32」など）。</summary>
+    public string Note { get; init; } = "";
+    public string AlbumTitle => string.Join(" • ", new[] { Note, Song.Album?.Title }.Where(t => !string.IsNullOrEmpty(t)));
 
     public MenuFlyout BuildMenu() => Menu?.Invoke(this) ?? SongMenu.Build(Song);
 

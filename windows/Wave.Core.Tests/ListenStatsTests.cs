@@ -24,6 +24,17 @@ public class ListenStatsTests
     }
 
     [Fact]
+    public void CustomRangeIncludesBothEndDays()
+    {
+        var all = new[] { E("1", "a", "X", 0), E("2", "b", "X", 2), E("3", "c", "X", 3), E("4", "d", "X", 5) };
+        var from = DateOnly.FromDateTime(Now.AddDays(-3).UtcDateTime);
+        var to = DateOnly.FromDateTime(Now.AddDays(-2).UtcDateTime);
+        var range = ListenStats.Summarize(all, from, to, Now, TimeZoneInfo.Utc);
+        Assert.Equal(2, range.Plays);
+        Assert.Equal(range.Plays, ListenStats.Summarize(all, to, from, Now, TimeZoneInfo.Utc).Plays);
+    }
+
+    [Fact]
     public void StreakCountsBackFromTodayOrYesterday()
     {
         var all = new[] { E("1", "a", "X", 0), E("2", "a", "X", 1), E("3", "a", "X", 2), E("4", "a", "X", 5), E("5", "a", "X", 6), E("6", "a", "X", 7), E("7", "a", "X", 8) };

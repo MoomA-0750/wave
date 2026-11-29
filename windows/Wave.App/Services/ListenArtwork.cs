@@ -1,0 +1,97 @@
+using System.Text.Json;
+using Wave.Core.Music;
+using Wave.Core.Stats;
+
+namespace Wave.App.Services;
+
+/// <summary>
+/// 統計の行に出すアートワークと、再生できる曲の解決。聴取ログには画像が入っていない（Spotify の取り込みは曲名とアーティストだけ）ので、
+/// 画面に出す行だけを YouTube Music で検索して見つけ、結果を %LOCALAPPDATA%\wave\listen-art.json に覚える（同じ曲は二度検索しない）。
+/// </summary>
+public static class ListenArtwork
+{
+    private sealed record Cached(string? VideoId, string? Album, string? AlbumId, string? Thumb, int? Duration);
+
+    private static readonly object Gate = new();
+    private static readonly string Path_ = Path.Combine(AppPaths.Data, "listen-art.json");
+    private static readonly SemaphoreSlim Limit = new(4);
+    private static Dictionary<string, Cached> cache = Load();
+    private static bool dirty;
+
+    private static Dictionary<string, Cached> Load()
+    {
+        try
+        {
+            return File.Exists(Path_) ? JsonSerializer.Deserialize<Dictionary<string, Cached>>(File.ReadAllText(Path_)) ?? [] : [];
+        }
+        catch (Exception e) when (e is IOException or JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static string Key(ListenEntry e) => e.Title.Trim().ToLowerInvariant() + "\u0001" + e.Artist.Trim().ToLowerInvariant();
+
+    private static bool Real(string videoId) => !videoId.StartsWith("spotify:", StringComparison.Ordinal) && !videoId.StartsWith("ext:", StringComparison.Ordinal);
+
+    /// <summary>この記録の曲（アートワーク付き）。見つからなければ記録の中身だけの曲。</summary>
+    public static async Task<Song> SongAsync(ListenEntry e, CancellationToken cancel = default)
+    {
+        Cached? hit;
+        lock (Gate) cache.TryGetValue(Key(e), out hit);
+        if (hit is null)
+        {
+            var found = await SearchAsync(e, cancel);
+            hit = found ?? new Cached(null, null, null, null, null);
+            if (found is not null)
+                lock (Gate)
+                {
+                    cache[Key(e)] = found;
+                    dirty = true;
+                }
+        }
+        var id = hit.VideoId ?? e.VideoId;
+        var album = e.Album ?? hit.Album;
+        return new Song(id, e.Title, [new ArtistRef(e.Artist, null)], album is { Length: > 0 } ? new AlbumRef(album, hit.AlbumId) : null,
+            e.DurationSeconds ?? hit.Duration, hit.Thumb ?? (Real(e.VideoId) ? $"https://i.ytimg.com/vi/{e.VideoId}/hqdefault.jpg" : null));
+    }
+
+    private static async Task<Cached?> SearchAsync(ListenEntry e, CancellationToken cancel)
+    {
+        await Limit.WaitAsync(cancel);
+        try
+        {
+            var result = await AppServices.Music.SearchSongsAsync($"{e.Title} {e.Artist}", cancel: cancel);
+            if (!result.IsOk) return null; // 通信の失敗は覚えない（次に開いたとき探し直す）
+            var songs = result.Value!.Songs;
+            var title = e.Title.Trim();
+            var match = songs.FirstOrDefault(s => Real(e.VideoId) && s.VideoId == e.VideoId)
+                        ?? songs.FirstOrDefault(s => string.Equals(s.Title.Trim(), title, StringComparison.OrdinalIgnoreCase) && s.ArtistsText.Contains(e.Artist.Split(',')[0].Trim(), StringComparison.OrdinalIgnoreCase))
+                        ?? songs.FirstOrDefault(s => string.Equals(s.Title.Trim(), title, StringComparison.OrdinalIgnoreCase));
+            return match is null ? new Cached(null, null, null, null, null) : new Cached(match.VideoId, match.Album?.Title, match.Album?.BrowseId, match.ThumbnailUrl, match.DurationSeconds);
+        }
+        finally
+        {
+            Limit.Release();
+        }
+    }
+
+    /// <summary>覚えた結果をファイルに書く（画面の行を解決し終えたあとに呼ぶ）。</summary>
+    public static void Save()
+    {
+        string json;
+        lock (Gate)
+        {
+            if (!dirty) return;
+            dirty = false;
+            json = JsonSerializer.Serialize(cache);
+        }
+        try
+        {
+            File.WriteAllText(Path_, json);
+        }
+        catch (IOException)
+        {
+        }
+    }
+}

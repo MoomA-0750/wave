@@ -57,7 +57,8 @@ public static class Nav
 
     public static void Mood(MoodCategory mood) => Go(typeof(Views.MoodPage), mood);
 
-    public static void History() => Go(typeof(Views.HistoryPage));
+    /// <summary>再生履歴は統計の画面に統合した（下の「再生履歴」）。</summary>
+    public static void History() => Stats();
 
     /// <summary>ダウンロード（マイライブラリの「ダウンロード」。ADR-0016 の 14）。</summary>
     public static void Stats() => Go(typeof(Views.StatsPage));
