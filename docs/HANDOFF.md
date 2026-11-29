@@ -1,6 +1,6 @@
 # 引き継ぎ（今の状態）
 
-更新: 2026-11-29（spotatui 参考の依頼の案を書いた後。Mac のメニューバーの依頼は 11-28 に終了済み。push 済み ac1d20f5。appshelf の macOS は 20261128-181420、iOS は 20261127-151928 のまま）（ブランチ ios-app）
+更新: 2026-11-30（統計・履歴の統合を Windows に入れ、Mac/iPhone・Android・Linux へ移し、Linux の QML 版を捨てた後。ios-app に未 push の commit が 25 件ある。最新 9fcb922d）（ブランチ ios-app）
 
 ## 目的
 
@@ -112,6 +112,13 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 - 無い・未実装: 統計の全消去・中継への同期（ADR-0018 の次の段階）。Spotify 移行の突き合わせ結果の取り込みは Windows だけ（他の OS に移行機能が無い）。Android の「前の曲の音が残る」はコード上の確認のみで直していない。統計の曲の行は Mac でも 1 回押すと再生する。
 - 次: 各 OS の画面を触って確かめる（本人）、統計のログの保存を SQLite 等へ（Windows は JSON 30MB を毎回書き直す）、中継の SQLite 化と `stats_*` 同期。
 
+## 次のセッションが最初にやること（11-30 時点）
+
+1. 本人が push を許したら `git push origin ios-app`（25 件、未 push。許すまで push しない）
+2. 本人が各 OS の統計ページ・取り込み窓・ソース切替・play_songs の確認を触って出した不具合を直す（画面の実操作は Windows 以外ほぼ未確認）
+3. 残りの機能: 統計の全消去の UI、中継の SQLite 化と `stats_*` 同期（ADR-0018 の 2・3）、Windows の listens.json（約 30MB）を追記・SQLite 形式へ
+4. 新しい版を作ったら appshelf に載せる
+
 ## 次にやること（Spotify から移す・AI 識別。再生画面の要望と並行）
 
 1. AI コンテンツの識別（本人の了承済みの方針は上の「どこまで」）。最初の確認: AI ラベルが付いた YouTube Music の曲の応答に表示が入っているかを調べる（本人が曲を教えるか、自分で探す。ログインしない通信と、必要ならログイン済みの応答）。Spotify の API・ZIP に AI クレジットがあるかも調べる。結果を見て `SPEC.md` に仕様（確定／仮）を書き、実装は本人の了承の後
@@ -130,7 +137,7 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 ## 注意
 
 - 裏で動かしている作業は無い。to-fu のアプリは起動したまま（突き合わせは終わっている）。to-fu の MCP（画面操作）は途中で切れたが、`scripts/win.sh`（ssh）は使えた
-- 未 commit の変更は無い
+- 未 commit の変更は無い（11-30 の引き継ぎ時点も clean）
 - YouTube Music へ書き込む前に、必ず本人に見直しの一覧を見せる
 - push は本人がこのセッションで直接頼んだときだけ
 - Extended Streaming History（~/Downloads/spotify-extended-history/）には ip_addr が入っている。リポジトリに入れない
