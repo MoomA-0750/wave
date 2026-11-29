@@ -15,6 +15,23 @@ struct LibraryPane: View {
             HStack {
                 Image(systemName: "books.vertical").font(.system(size: 16)) // apple-ui-allow: 記号の大きさ（Windows 版と揃える）
                 Text(L.t("ライブラリ", "Library")).font(.body.weight(.semibold))
+                // ソース（Spotify の「Your Library」と同じ置き場）。選ぶと下の一覧がそのソースの中身になる
+                Menu {
+                    Picker(selection: Binding(get: { settings.librarySource }, set: {
+                        settings.librarySource = $0
+                        settings.save()
+                        if $0 == "rss" { model.libraryKind = nil }
+                        model.libraryFilter = model.libraryFilter  // 並べ直す
+                    })) {
+                        Text("YouTube Music").tag("ytm")
+                        Text(L.t("RSS（ポッドキャスト）", "RSS (podcasts)")).tag("rss")
+                    } label: { EmptyView() }
+                        .pickerStyle(.inline)
+                } label: {
+                    Text(settings.librarySource == "rss" ? L.t("RSS（ポッドキャスト）", "RSS (podcasts)") : "YouTube Music").font(.callout)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
                 Spacer()
                 // ログインしているときだけ出す
                 if account.isLoggedIn {
@@ -25,6 +42,7 @@ struct LibraryPane: View {
             }
             .padding(EdgeInsets(top: Kasane.Space.s3, leading: Kasane.Space.s4, bottom: Kasane.Space.s1, trailing: Kasane.Space.s2))
             // 種類のチップ（4つ並ぶと欄の幅に収まらないことがあるので横に送れるように）
+            if settings.librarySource != "rss" {
             ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Kasane.Space.s2) {
                 ForEach([("playlist", L.t("プレイリスト", "Playlists")), ("artist", L.t("アーティスト", "Artists")), ("album", L.t("アルバム", "Albums")),
@@ -35,6 +53,7 @@ struct LibraryPane: View {
             .padding(.horizontal, Kasane.Space.s3)
             }
             .padding(.vertical, Kasane.Space.s1)
+            }
             HStack(spacing: Kasane.Space.s1) {
                 TextField(L.t("ライブラリを検索", "Search library"), text: $model.libraryFilter).textFieldStyle(.roundedBorder)
                 Menu {
@@ -64,7 +83,7 @@ struct LibraryPane: View {
             }
             .padding(EdgeInsets(top: Kasane.Space.s1, leading: Kasane.Space.s3, bottom: Kasane.Space.s1, trailing: Kasane.Space.s2))
             ZStack(alignment: .top) {
-                if !account.isLoggedIn {
+                if !account.isLoggedIn && settings.librarySource != "rss" {
                     VStack(alignment: .leading, spacing: Kasane.Space.s3) {
                         Text(L.t("ログインすると、YouTube Music のプレイリスト・アーティスト・アルバムがここに並びます。",
                                  "Sign in to see your YouTube Music playlists, artists and albums here."))

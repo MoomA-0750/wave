@@ -240,7 +240,7 @@ final class MainWindowModel {
     // MARK: マイライブラリ
 
     func libraryEntries() -> [LibraryEntry] {
-        LibraryEntry.list(AppServices.library, kind: libraryKind, filter: libraryFilter, sort: AppServices.settings.librarySort, matchSubtitle: false)
+        LibraryEntry.list(AppServices.library, kind: libraryKind, filter: libraryFilter, sort: AppServices.settings.librarySort, matchSubtitle: false, source: AppServices.settings.librarySource)
     }
 
     // MARK: 再生中の曲

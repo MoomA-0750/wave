@@ -22,9 +22,23 @@ extension LibraryEntry {
     /// 出す行: 種類（playlist・artist・album・podcast、nil はすべて）と語で絞り、並べ（alpha・recent、ほかは追加した順）、先頭に「高く評価した曲」。
     /// matchSubtitle なら語を補足の行（種類・アーティスト）にも当てる（iPhone）。
     @MainActor
-    static func list(_ lib: LibraryState, kind: String?, filter: String, sort: String, matchSubtitle: Bool) -> [LibraryEntry] {
+    static func list(_ lib: LibraryState, kind kindArg: String?, filter: String, sort: String, matchSubtitle: Bool, source: String = "ytm") -> [LibraryEntry] {
         let filter = filter.trimmingCharacters(in: .whitespaces)
+        // ソース（見出しのプルダウン）: RSS は RSS で登録した番組だけ（種類の絞り込み・高く評価した曲・ダウンロードは出さない）。YouTube Music は RSS の番組を出さない
+        let rss = source == "rss"
+        let kind = rss ? nil : kindArg
         var entries: [LibraryEntry] = []
+        if rss {
+            entries = AppServices.feeds.subscriptions.map(\.summary).map {
+                LibraryEntry(title: $0.title, subtitle: L.t("ポッドキャスト", "Podcast") + (($0.author ?? "").isEmpty ? "" : " • " + $0.author!),
+                             thumbnailUrl: $0.thumbnailUrl, podcast: $0)
+            }
+            if !filter.isEmpty {
+                entries = entries.filter { $0.title.localizedCaseInsensitiveContains(filter) || (matchSubtitle && ($0.subtitle ?? "").localizedCaseInsensitiveContains(filter)) }
+            }
+            if sort == "alpha" { entries.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending } }
+            return entries
+        }
         if kind == nil || kind == "playlist" {
             entries += lib.playlists.map {
                 LibraryEntry(title: $0.title, subtitle: L.t("プレイリスト", "Playlist") + (($0.subtitle ?? "").isEmpty ? "" : " • " + $0.subtitle!),
@@ -41,7 +55,7 @@ extension LibraryEntry {
             }
         }
         if kind == nil || kind == "podcast" {
-            entries += lib.allPodcasts.map {
+            entries += lib.podcasts.filter { !Feed.isFeedShow($0.browseId) }.map {
                 LibraryEntry(title: $0.title, subtitle: L.t("ポッドキャスト", "Podcast") + (($0.author ?? "").isEmpty ? "" : " • " + $0.author!),
                              thumbnailUrl: $0.thumbnailUrl, podcast: $0)
             }

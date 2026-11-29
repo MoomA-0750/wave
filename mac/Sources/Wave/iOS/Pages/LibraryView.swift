@@ -9,13 +9,14 @@ struct LibraryView: View {
     @State private var filter = ""
     @State private var sort = AppServices.settings.librarySort
     @State private var grid = AppServices.settings.libraryGrid
+    @State private var source = AppServices.settings.librarySource
     @State private var account = AppServices.account!
 
     var body: some View {
         let lib = AppServices.library!
         let entries = entries(lib)
         Group {
-            if !account.isLoggedIn {
+            if !account.isLoggedIn && source != "rss" {
                 ContentUnavailableView {
                     Label(L.t("ライブラリ", "Library"), systemImage: "books.vertical")
                 } description: {
@@ -73,6 +74,7 @@ struct LibraryView: View {
     // 種類のチップ（同じものをもう一度押すと外す）・並べ替え・一覧と格子の切り替え
     private var controls: some View {
         VStack(alignment: .leading, spacing: Kasane.Space.s1) {
+            if source != "rss" {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Kasane.Space.s2) {
                     ForEach([("playlist", L.t("プレイリスト", "Playlists")), ("artist", L.t("アーティスト", "Artists")), ("album", L.t("アルバム", "Albums")),
@@ -83,7 +85,22 @@ struct LibraryView: View {
                 .padding(.horizontal, Kasane.Space.s4)
                 .padding(.vertical, Kasane.Space.s2)
             }
+            }
             HStack {
+                // ソース（Spotify の「Your Library」と同じ置き場）。選ぶと下の一覧がそのソースの中身になる
+                Menu {
+                    Picker(selection: Binding(get: { source }, set: { value in
+                        source = value
+                        if value == "rss" { kind = nil }
+                        AppServices.settings.librarySource = value
+                        AppServices.settings.save()
+                    })) {
+                        Text("YouTube Music").tag("ytm")
+                        Text(L.t("RSS（ポッドキャスト）", "RSS (podcasts)")).tag("rss")
+                    } label: { EmptyView() }
+                } label: {
+                    Label(source == "rss" ? L.t("RSS（ポッドキャスト）", "RSS (podcasts)") : "YouTube Music", systemImage: "square.stack").font(.subheadline.weight(.medium))
+                }
                 Menu {
                     Picker(selection: Binding(get: { sort }, set: { value in
                         sort = value
@@ -130,7 +147,7 @@ struct LibraryView: View {
 
     /// 出す行（Mac と同じ: 種類と語で絞り、並べ、先頭に「高く評価した曲」）。語は補足の行（種類・アーティスト）にも当てる。
     private func entries(_ lib: LibraryState) -> [LibraryEntry] {
-        LibraryEntry.list(lib, kind: kind, filter: filter, sort: sort, matchSubtitle: true)
+        LibraryEntry.list(lib, kind: kind, filter: filter, sort: sort, matchSubtitle: true, source: source)
     }
 
     private func open(_ entry: LibraryEntry) {

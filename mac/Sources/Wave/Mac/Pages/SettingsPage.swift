@@ -5,6 +5,7 @@ import WaveCore
 /// 設定（Windows の SettingsPage と同じ並び）。
 struct SettingsPageView: View {
     @State private var sendHistory = AppServices.settings.sendHistory
+    @State private var recordListens = AppServices.settings.recordListens
     @State private var releaseNotices = AppServices.settings.releaseNotices
     @State private var language = AppServices.settings.language
     @State private var originalTitles = AppServices.settings.originalTitles
@@ -67,6 +68,15 @@ struct SettingsPageView: View {
                               isOn: $sendHistory)
                         .onChange(of: sendHistory) { _, v in
                             AppServices.settings.sendHistory = v
+                            AppServices.settings.save()
+                        }
+                }
+                card {
+                    toggleRow(L.t("聴いた記録をこの端末に残す（統計）", "Keep a listening log on this device (stats)"),
+                              L.t("30 秒（短い曲は半分）聴くたびに、曲名・時刻・聴いた時間をこの端末の中に残し、統計・再生履歴に使います", "Each time you listen for 30 seconds (half for short songs), wave keeps the song, time and listening time on this device for Stats & history"),
+                              isOn: $recordListens)
+                        .onChange(of: recordListens) { _, v in
+                            AppServices.settings.recordListens = v
                             AppServices.settings.save()
                         }
                 }
