@@ -46,7 +46,33 @@ public sealed partial class StatsPage : Page
         ToPicker.Date = new DateTimeOffset(customTo.ToDateTime(TimeOnly.MinValue));
         settingPickers = false;
         Render();
-        Loaded += async (_, _) => await ImportHistoryAsync();
+        Loaded += async (_, _) =>
+        {
+            HookScroll();
+            await ImportHistoryAsync();
+        };
+    }
+
+    /// <summary>一番下の近くまで来たら、続きを自動で足す（「もっと見る」は予備）。</summary>
+    private void HookScroll()
+    {
+        if (FindScrollViewer(HistoryList) is not { } scroll) return;
+        scroll.ViewChanged += (_, _) =>
+        {
+            if (MoreButton.Visibility == Visibility.Visible && !loadingMore && scroll.ScrollableHeight > 0 && scroll.VerticalOffset >= scroll.ScrollableHeight - 600)
+                OnMore(this, new RoutedEventArgs());
+        };
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer sv) return sv;
+            if (FindScrollViewer(child) is { } found) return found;
+        }
+        return null;
     }
 
     /// <summary>開いたときにも履歴を取り込む（裏でも定期的に取り込んでいる。ListenHistorySync）。</summary>
@@ -64,6 +90,13 @@ public sealed partial class StatsPage : Page
     }
 
     /// <summary>履歴を続けて出す。今の並びの下に足すだけで、上へ戻らない。</summary>
+    internal void DebugScrollEnd()
+    {
+        var sv = FindScrollViewer(HistoryList);
+        AppPaths.Log($"stats scroll found={sv is not null} extent={sv?.ScrollableHeight}");
+        sv?.ChangeView(null, sv.ScrollableHeight, null, true);
+    }
+
     internal void DebugMore() => OnMore(this, new RoutedEventArgs());
 
     private async void OnMore(object sender, RoutedEventArgs e)

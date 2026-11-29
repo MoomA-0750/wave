@@ -709,6 +709,9 @@ public static class DebugCommands
             case "stats":
                 Nav.Stats();
                 break;
+            case "stats-bottom":
+                if (Nav.Frame.Content is Views.StatsPage bottomPage) bottomPage.DebugScrollEnd();
+                break;
             case "stats-more":
                 if (Nav.Frame.Content is Views.StatsPage statsPage) statsPage.DebugMore();
                 break;

@@ -1731,6 +1731,7 @@ public sealed partial class PlayerService : ObservableObject
             if (!song.IsLive && rejectedSongs.RecentlyRejected(song.VideoId, AppServices.Client.Generation))
             {
                 AppPaths.Log("play skipped recently rejected");
+                AbandonLoad();
                 SkipFailed();
                 return;
             }
@@ -1758,6 +1759,7 @@ public sealed partial class PlayerService : ObservableObject
                 if (stream is null && lastResolveWasLive) song = MarkLive(song);
                 else if (stream is null)
                 {
+                    AbandonLoad();
                     // その曲だけの失敗（再生不可・曲ごとのログインの確認など）は、知らせて次の曲へ飛ばす。
                     // ログイン・通信など、どの曲でも起きる失敗では飛ばさずに止める（Android と同じ）
                     if (lastResolveFailure is { } failure && StreamFailures.IsThisSongOnly(failure))
@@ -1789,6 +1791,18 @@ public sealed partial class PlayerService : ObservableObject
         catch (OperationCanceledException)
         {
         }
+    }
+
+    /// <summary>
+    /// この曲を鳴らせなかったとき、前の曲の音を持ったままにしない。残すと、表示は鳴らせなかった曲のまま、
+    /// シークバーが前の曲の位置で動き、再生ボタンで前の曲が鳴り出す。外しておけば、再生ボタンはこの曲を読み直す。
+    /// </summary>
+    private void AbandonLoad()
+    {
+        player.Pause();
+        player.Source = null;
+        currentStream = null;
+        Position = 0;
     }
 
     /// <summary>直前の ResolveAsync が「ライブ配信だった」で終わったか。</summary>
