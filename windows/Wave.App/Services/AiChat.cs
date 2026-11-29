@@ -319,6 +319,35 @@ public sealed class AiChat
         return (ids.Where(known.ContainsKey).Select(id => known[id]).ToList(), ids.Where(id => !known.ContainsKey(id)).ToList());
     }
 
+    /// <summary>Claude が「いまの再生を置き換えて鳴らす」と言ったとき、実行前に利用者へ確かめる。</summary>
+    private static Task<bool> ConfirmReplaceAsync(int count)
+    {
+        var done = new TaskCompletionSource<bool>();
+        var window = App.Window;
+        if (window is null) return Task.FromResult(false);
+        window.DispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                var dialog = new Microsoft.UI.Xaml.Controls.ContentDialog
+                {
+                    Title = L.T("いまの再生を置き換えますか？", "Replace what's playing?"),
+                    Content = L.T($"Claude が {count} 曲をキューにして、いま流れている曲から切り替えて再生しようとしています。", $"Claude wants to switch to a new queue of {L.Songs(count)} and stop the current song."),
+                    PrimaryButtonText = L.T("置き換える", "Replace"),
+                    CloseButtonText = L.T("やめる", "Cancel"),
+                    DefaultButton = Microsoft.UI.Xaml.Controls.ContentDialogButton.Close,
+                    XamlRoot = window.Content.XamlRoot,
+                };
+                done.TrySetResult(await dialog.ShowAsync() == Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary);
+            }
+            catch
+            {
+                done.TrySetResult(false);
+            }
+        });
+        return done.Task;
+    }
+
     /// <summary>1 回の書き込み（再生・キュー・プレイリスト）で受ける曲の上限。</summary>
     private const int MaxWriteSongs = 50;
 
@@ -375,6 +404,9 @@ public sealed class AiChat
             {
                 var (songs, missing) = SongsOf(args);
                 if (songs.Count == 0) return Unknown(missing);
+                // いま曲が鳴っているときだけ、置き換える前に利用者へ確かめる（断られたら何もしない）
+                if (player.Current is not null && player.IsPlaying && !await ConfirmReplaceAsync(songs.Count))
+                    return (null, "the user declined replacing the current playback. nothing was done; offer show_songs or add_to_queue instead", null);
                 player.PlayList(songs);
                 return ($"playing {songs.Count} songs", null, new AiMessage.Action(L.T($"{songs.Count} 曲を再生しました", $"Playing {L.Songs(songs.Count)}")));
             }

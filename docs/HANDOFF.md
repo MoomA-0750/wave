@@ -100,6 +100,8 @@ appshelf（`mac.sh ios-shelf`、最新ビルド 20261124-004736）に載せ済�
 
 本人の承認（11-29「全て問題ありません」）: 案の全部を了承。進捗: ①「Claude に聞く」のフェンス・書き込み上限 50・play_songs の説明を 4 OS に入れ済み（Rust・Mac・Windows の試験は通過、Android は Java が無く未コンパイル）。②ADR `docs/adr/0018-relay-public-groups-stats-log.md`（採用）。③ライブラリのソースのプルダウンを Windows に入れ済み（commit b15ad85e。ビルド通過、ボタンの表示は to-fu で確認、メニュー操作は未確認。Mac・Android・Linux は未）。**次は④統計**（聴取ログ＝端末内の保存と統計ページを Windows から。`PlayerService.cs` の `ListenCounter`（約 2328 行）で 1 回に数えた所に記録を足す。Android は `LocalPlayCounter`・Mac は `PlayerService.swift` 約 2060 行）、⑤中継の SQLite・`stats_*` の同期・Spotify 履歴の取り込み（ADR-0018 の実装の順 2〜5）。Mac・Android のプルダウンも同じ形で。screen-auditor はまだ（プルダウンの画面を切り抜いて点検）。push は未実施（確認が要る）。確認画面（play_songs の実行前）は作っていない（推しは「鳴っている曲があるときだけ」）。
 
+play_songs の実行前の確認（本人の「推し通り」）: 鳴っている曲があるときだけ、置き換える前に確認（「置き換える／やめる」。やめたら Claude へ「断られた・何もしていない」と返す）。Windows（`AiChat.cs` の `ConfirmReplaceAsync`）・Mac/iOS（`AiChat.swift` の `confirmReplace`、Mac は NSAlert、iOS は UIAlertController）に入れた。Windows・Mac はビルド通過、画面での確認は未。iOS 側のコンパイルは未確認。**Android と Linux は未実装**（Android は Java が無くコンパイルできない／Linux は ai_chat.rs が GTK・Qt 共通で確認の口が無い）。次のセッションで: Android（`AiTools.kt` の `play`）と Linux に同じ確認を足す。
+
 ## 次にやること（Spotify から移す・AI 識別。再生画面の要望と並行）
 
 1. AI コンテンツの識別（本人の了承済みの方針は上の「どこまで」）。最初の確認: AI ラベルが付いた YouTube Music の曲の応答に表示が入っているかを調べる（本人が曲を教えるか、自分で探す。ログインしない通信と、必要ならログイン済みの応答）。Spotify の API・ZIP に AI クレジットがあるかも調べる。結果を見て `SPEC.md` に仕様（確定／仮）を書き、実装は本人の了承の後

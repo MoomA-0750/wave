@@ -1,4 +1,9 @@
 import Foundation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 import Observation
 import WaveCore
 
@@ -296,6 +301,33 @@ final class AiChat {
         return (ids.compactMap { known[$0] }, ids.filter { known[$0] == nil })
     }
 
+    /// Claude が「いまの再生を置き換えて鳴らす」と言ったとき、実行前に利用者へ確かめる。
+    private static func confirmReplace(count: Int) async -> Bool {
+        let title = L.t("いまの再生を置き換えますか？", "Replace what's playing?")
+        let message = L.t("Claude が \(count) 曲をキューにして、いま流れている曲から切り替えて再生しようとしています。",
+                          "Claude wants to switch to a new queue of \(L.songs(count)) and stop the current song.")
+        let replace = L.t("置き換える", "Replace"), cancel = L.t("やめる", "Cancel")
+        #if os(macOS)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: cancel)
+        alert.addButton(withTitle: replace)
+        return alert.runModal() == .alertSecondButtonReturn
+        #else
+        return await withCheckedContinuation { continuation in
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in continuation.resume(returning: false) })
+            alert.addAction(UIAlertAction(title: replace, style: .default) { _ in continuation.resume(returning: true) })
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            guard let top = scene?.keyWindow?.rootViewController else { continuation.resume(returning: false); return }
+            var presenter = top
+            while let next = presenter.presentedViewController { presenter = next }
+            presenter.present(alert, animated: true)
+        }
+        #endif
+    }
+
     /// 1 回の書き込み（再生・キュー・プレイリスト）で受ける曲の上限。
     private static let maxWriteSongs = 50
 
@@ -342,6 +374,10 @@ final class AiChat {
         case "play_songs":
             let (songs, missing) = songsOf(args)
             if songs.isEmpty { return AiChat.unknown(missing) }
+            // いま曲が鳴っているときだけ、置き換える前に利用者へ確かめる（断られたら何もしない）
+            if player.current != nil, player.isPlaying, !(await AiChat.confirmReplace(count: songs.count)) {
+                return (nil, "the user declined replacing the current playback. nothing was done; offer show_songs or add_to_queue instead", nil)
+            }
             player.playList(songs)
             return (.string("playing \(songs.count) songs"), nil, .action(L.t("\(songs.count) 曲を再生しました", "Playing \(L.songs(songs.count))")))
         case "add_to_queue":
