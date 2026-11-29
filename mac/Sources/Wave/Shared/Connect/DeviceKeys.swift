@@ -53,7 +53,7 @@ enum DeviceKeys {
 enum ConnectKeychain {
     private static let service = "xyz.mooma0750.wave"
 
-    /// 家の記録（Windows の connect-v2.bin）。
+    /// グループの記録（Windows の connect-v2.bin）。
     static let stateAccount = "connect-v2/state"
 
     enum Read {

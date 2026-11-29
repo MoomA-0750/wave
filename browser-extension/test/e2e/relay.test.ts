@@ -1,4 +1,4 @@
-// 本物の中継（relay/ の Kotlin の中継）を立ち上げ、拡張の ConnectService（B）が QR の文字で家に加わり、
+// 本物の中継（relay/ の Kotlin の中継）を立ち上げ、拡張の ConnectService（B）が QR の文字でグループに加わり、
 // JS の端末（スマホの代わり）と wave-api（Kotlin の端末）と、状態・命令・引き取りをやり取りする。
 // 先に `./gradlew :relay:installDist :api:installDist` で Kotlin の側を組んでおくこと（無ければ飛ばす）。
 
@@ -65,7 +65,7 @@ after(() => {
   workspace?.cleanup();
 });
 
-test("拡張が QR の文字と6桁で、ログインなし（wave-accountless-v1）の player として家に加わる", { skip }, async () => {
+test("拡張が QR の文字と6桁で、ログインなし（wave-accountless-v1）の player としてグループに加わる", { skip }, async () => {
   const offer = await phone.offer("account-1");
   let shownCode = "";
   const accepted = offer.accept(async () => {
@@ -88,7 +88,7 @@ test("拡張が QR の文字と6桁で、ログインなし（wave-accountless-v
   assert.equal(result.peerAccountless, true, "ログインを知らせる前は、ログインなしで照合する");
   assert.equal(result.peerName, "YouTube Music (試験)");
   assert.match(shownCode, /^\d{6}$/);
-  await waitFor("拡張が家に入る", () => ext.status().joined && ext.status().relay === "connected", 30_000);
+  await waitFor("拡張がグループに入る", () => ext.status().joined && ext.status().relay === "connected", 30_000);
   assert.equal(ext.status().pairing.state, "joined");
   const member = phone.client.members.find((m) => m.deviceId === ext.deviceId);
   assert.equal(member?.role, "player");
@@ -106,7 +106,7 @@ test("wave-api（Kotlin）もログインなしで加わり、拡張を pc の�
   const paired = await api.post<{ state: string; code?: string }>("/v1/admin/pair", { offer: offer.text });
   assert.equal(paired.body.state, "show_code");
   assert.equal((await accepted).peerAccountless, true);
-  await waitFor("wave-api が家に入る", async () => (await api.get<{ state: string }>("/v1/admin/pair")).state === "joined", 30_000);
+  await waitFor("wave-api がグループに入る", async () => (await api.get<{ state: string }>("/v1/admin/pair")).state === "joined", 30_000);
   // 拡張の名前と種類（pc）が wave-api に届く（拡張が封じた profile を Kotlin が開ける）
   const devices = await waitFor(
     "wave-api の端末の一覧に拡張が pc で出る",
@@ -122,7 +122,7 @@ test("wave-api（Kotlin）もログインなしで加わり、拡張を pc の�
   assert.ok(ext.devices().some((d) => d.self && d.playable && d.kind === "pc"));
 });
 
-test("ページの再生を家の再生にし、JS の端末と wave-api が読める", { skip }, async () => {
+test("ページの再生をグループの再生にし、JS の端末と wave-api が読める", { skip }, async () => {
   await ext.setAccount("account-1||extra");
   await waitFor("自分のアカウントタグ", () => ext.status().accountTag === "own");
   await ext.publishState(state());
@@ -172,7 +172,7 @@ test("wave-api（Kotlin）の遠隔操作がページへの命令になる", { s
   assert.equal((await api.post("/v1/control", { action: "volume", volumePercent: 30 })).status, 200);
   assert.equal((await nextCommand("volume")).volumePercent, 30);
   assert.equal((await api.post("/v1/control", { action: "shuffle", shuffle: true })).status, 200);
-  // シャッフルは YouTube Music のものを使わず、背景が並びを決める（入ったことは家に知らせる）
+  // シャッフルは YouTube Music のものを使わず、背景が並びを決める（入ったことはグループに知らせる）
   await waitFor("wave-api がシャッフルを見る", async () => (await api.get<{ shuffle: boolean | null }>("/v1/playback")).shuffle === true);
   assert.equal((await api.post("/v1/control", { action: "repeat", repeat: "context" })).status, 200);
   assert.equal((await nextCommand("repeat")).mode, "all");
@@ -210,9 +210,9 @@ test("JS の端末の遠隔のキュー操作（足す・消去）がページ�
   const add = await nextCommand("queue_add");
   assert.equal(add.afterIndex, 1, "次に再生は今の曲の直後");
   assert.equal(add.tracks[0]!.itemId, added[0]!.itemId);
-  // ページが足した並びを知らせ直すと、送り手の ID のまま家のキューに載る
+  // ページが足した並びを知らせ直すと、送り手の ID のままグループのキューに載る
   await ext.publishState(state({ queue: [tracks[0]!, tracks[1]!, { videoId: "abcdefghijD", title: "足した曲" }, tracks[2]!], index: 1, positionMs: 1_000, volumePercent: 30 }));
-  await waitFor("足した曲が ID のまま家のキューに載る", () => {
+  await waitFor("足した曲が ID のままグループのキューに載る", () => {
     const q = phone.client.latestQueueBody();
     const snapshot = q && decodeQueue(q.queue.snapshot);
     return snapshot?.items.some((i) => i.itemId === added[0]!.itemId) ?? false;
@@ -294,7 +294,7 @@ test("wave-api（Kotlin）の「端末の切り替え」で、拡張の再生を
   await waitFor("JS の端末が取り込む（2回目）", () => phone.adopted.length > 1, 20_000);
 });
 
-test("背景が止まって起き直しても、ページが鳴り続けていれば家の再生を書き続ける", { skip }, async () => {
+test("背景が止まって起き直しても、ページが鳴り続けていればグループの再生を書き続ける", { skip }, async () => {
   // もう一度この拡張で鳴らす
   await ext.publishState(state({ positionMs: 20_000 }));
   assert.equal(await ext.userStartedPlayback(), true);

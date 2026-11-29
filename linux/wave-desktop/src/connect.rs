@@ -88,7 +88,7 @@ pub enum PairingView {
     Failed(String),
 }
 
-/// 家の端末の表示名と種類（知らせてきたもの。中継につながっているときにしか届かないのでファイルに覚える）。
+/// グループの端末の表示名と種類（知らせてきたもの。中継につながっているときにしか届かないのでファイルに覚える）。
 #[derive(Default, Serialize, Deserialize)]
 struct Names {
     labels: HashMap<String, String>,
@@ -337,7 +337,7 @@ impl Connect {
             }
             glib::ControlFlow::Continue
         });
-        // PC は画面がある間ずっと中継につなぐ（家に入っていなければ、中継は認証で断る）
+        // PC は画面がある間ずっと中継につなぐ（グループに入っていなければ、中継は認証で断る）
         connect.with_socket(RelaySocket::start);
         connect.watch_wakes();
         connect
@@ -738,7 +738,7 @@ impl Connect {
         });
     }
 
-    /// 中継につながったとき・家の端末が増えたとき・ほかの端末が新しくつながってきたときに、この PC の名前を家に知らせる。
+    /// 中継につながったとき・グループの端末が増えたとき・ほかの端末が新しくつながってきたときに、この PC の名前をグループに知らせる。
     fn maybe_send_profile(self: &Rc<Self>) {
         if self.status.get() != RelayStatus::Connected {
             return;
@@ -902,7 +902,7 @@ impl Connect {
         match decision {
             D::Claim => self.claim_local(),
             D::SyncAndClaim => {
-                // 家で最後に鳴った再生（今ほかの端末で鳴っていれば、その位置）に合わせてから、この端末の再生にする
+                // グループで最後に鳴った再生（今ほかの端末で鳴っていれば、その位置）に合わせてから、この端末の再生にする
                 self.stage_latest(true);
                 self.claim_local();
             }
@@ -960,7 +960,7 @@ impl Connect {
         });
     }
 
-    /// この端末が鳴らしていないとき、手元のキューと位置を、家で最後に鳴った端末の再生（同じアカウント）に合わせて鳴らす。
+    /// この端末が鳴らしていないとき、手元のキューと位置を、グループで最後に鳴った端末の再生（同じアカウント）に合わせて鳴らす。
     fn stage_latest(self: &Rc<Self>, play: bool) {
         let staged = {
             let client = self.client.borrow();
@@ -1007,7 +1007,7 @@ impl Connect {
         }
     }
 
-    /// 家の wave API にログインを渡す（ADR-0015）。本人が確かめて押したときだけ呼ぶ。宛先の鍵にだけ包む。
+    /// グループの wave API にログインを渡す（ADR-0015）。本人が確かめて押したときだけ呼ぶ。宛先の鍵にだけ包む。
     pub async fn grant_login(self: &Rc<Self>, device_id: &str) -> bool {
         let Some(credentials) = keyring::load().await else { return false };
         let sent = self.with_client(|c| {
@@ -1056,7 +1056,7 @@ impl Connect {
         self.changed();
     }
 
-    /// 起動時の設定の鍵の端末で、家を作る（家が無いときだけ中継が受ける）。
+    /// 起動時の設定の鍵の端末で、グループを作る（グループが無いときだけ中継が受ける）。
     pub fn create_household(self: &Rc<Self>) {
         let Some(device) = self.device.clone() else { return };
         let ready = self.with_client(|c| {
@@ -1073,7 +1073,7 @@ impl Connect {
         self.with_socket(RelaySocket::reconnect);
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            // つながるのを少し待つ（家が無い間は、設定の鍵の端末だけがつながれる）
+            // つながるのを少し待つ（グループが無い間は、設定の鍵の端末だけがつながれる）
             for _ in 0..50 {
                 let Some(connect) = weak.upgrade() else { return };
                 if connect.status.get() == RelayStatus::Connected {
@@ -1091,7 +1091,7 @@ impl Connect {
         });
     }
 
-    /// 家から外された端末で、本人が押したら、この端末の家の記録を消す。
+    /// グループから外された端末で、本人が押したら、この端末のグループの記録を消す。
     pub fn forget_household(self: &Rc<Self>) {
         self.with_client(ConnectClient::clear_local);
         let _ = std::fs::remove_file(data_path("connect-v2.json"));
@@ -1103,7 +1103,7 @@ impl Connect {
         self.changed();
     }
 
-    /// 家から他の端末を外す（外せたら true。知らせは画面が出す）。
+    /// グループから他の端末を外す（外せたら true。知らせは画面が出す）。
     pub async fn remove_member(self: &Rc<Self>, device_id: &str) -> bool {
         let Some(device) = self.device.clone() else { return false };
         let record = {
@@ -1140,7 +1140,7 @@ impl Connect {
         false
     }
 
-    // --- 加入（招く側: 家の端末が文字列を出す、加わる側: 文字列を貼る） ---
+    // --- 加入（招く側: グループの端末が文字列を出す、加わる側: 文字列を貼る） ---
 
     pub fn cancel_pairing(self: &Rc<Self>) {
         self.pairing_epoch.set(self.pairing_epoch.get() + 1);
@@ -1177,7 +1177,7 @@ impl Connect {
         self.pairing_epoch.get() == epoch
     }
 
-    /// 招く側: 家の端末として、加わる端末に文字列を出す。
+    /// 招く側: グループの端末として、加わる端末に文字列を出す。
     pub fn start_offer(self: &Rc<Self>) {
         self.cancel_pairing();
         let epoch = self.pairing_epoch.get();
@@ -1292,7 +1292,7 @@ impl Connect {
         }
     }
 
-    /// 招く側: 6桁の照合の後、加わる端末を家に加える。
+    /// 招く側: 6桁の照合の後、加わる端末をグループに加える。
     async fn add_member(self: &Rc<Self>, member_keys_json: &str, peer_public_key: &[u8]) -> bool {
         let Some(device) = self.device.clone() else { return false };
         let prepared = {
@@ -1309,7 +1309,7 @@ impl Connect {
                 return true;
             }
             let record = chain::add(&*device, chain, &member);
-            // 積む前に、鎖として通ることを確かめる（相手の kx の署名が壊れていると、家の全端末がその鎖を拒んで止まる）
+            // 積む前に、鎖として通ることを確かめる（相手の kx の署名が壊れていると、グループの全端末がその鎖を拒んで止まる）
             let mut records = client.verified_records().map(<[_]>::to_vec).unwrap_or_default();
             records.push(record.clone());
             if !matches!(chain::verify(&records, None), ChainVerification::Ok(_)) {
@@ -1321,7 +1321,7 @@ impl Connect {
         self.append_record(record, move |members| members.iter().any(|m| m.device_id == member_id)).await
     }
 
-    /// 加わる側: 家の端末が出した文字列（wave-pair:…）で加わる。
+    /// 加わる側: グループの端末が出した文字列（wave-pair:…）で加わる。
     pub fn accept(self: &Rc<Self>, offer_text: &str) {
         self.cancel_pairing();
         let epoch = self.pairing_epoch.get();
@@ -1417,8 +1417,8 @@ impl Connect {
                 outcome = Some(ClientEvent::Joined);
                 break;
             }
-            // 家に入れてもらったら、つなぎ直して鎖を取る（認証は中継の鎖の今の端末で行う）。
-            // 前から家にいる端末（同じ鍵で加わり直す）は接続が切れず、新しい記録も来ないので、つながっていれば鎖を頼む
+            // グループに入れてもらったら、つなぎ直して鎖を取る（認証は中継の鎖の今の端末で行う）。
+            // 前からグループにいる端末（同じ鍵で加わり直す）は接続が切れず、新しい記録も来ないので、つながっていれば鎖を頼む
             self.with_socket(RelaySocket::reconnect);
             self.send(RelayMessage::ChainGet { from_seq: 0 });
             match glib::future_with_timeout(Duration::from_millis(wait), &mut rx).await {
@@ -1716,7 +1716,7 @@ async fn load_or_create_device() -> (Option<Arc<SoftwareDevice>>, bool) {
         eprintln!("connect-v2 keys state=unsaved");
         return (None, true);
     }
-    // 新しい鍵（端末 ID が変わる）: 前の鍵で入っていた家の記録は使えないので消す（加入し直す）
+    // 新しい鍵（端末 ID が変わる）: 前の鍵で入っていたグループの記録は使えないので消す（加入し直す）
     let _ = std::fs::remove_file(data_path("connect-v2.json"));
     eprintln!("connect-v2 keys state=created");
     (Some(Arc::new(device)), false)
@@ -1728,7 +1728,7 @@ pub mod play_policy {
     pub enum Decision {
         /// 手元のキューで新しい再生として claim する。
         Claim,
-        /// 家で最後に鳴った再生（キューと位置）に手元を合わせてから claim する。
+        /// グループで最後に鳴った再生（キューと位置）に手元を合わせてから claim する。
         SyncAndClaim,
         /// 一時停止して、最新の状態とアカウントタグがそろうのを待つ。
         Wait,
@@ -1759,7 +1759,7 @@ pub mod play_policy {
         if new_selection || !in_household {
             return Decision::Claim;
         }
-        // 前面で再生ボタンを押したら、待たずにこの端末で鳴らす。キューは家で最後に鳴ったものに合わせる。状態がそろう前は手元のまま鳴らす
+        // 前面で再生ボタンを押したら、待たずにこの端末で鳴らす。キューはグループで最後に鳴ったものに合わせる。状態がそろう前は手元のまま鳴らす
         if foreground && (has_local_queue || !retreated) {
             return if state_settled && has_account_tag { Decision::SyncAndClaim } else { Decision::Claim };
         }

@@ -232,7 +232,7 @@ sealed interface RelayV2 {
         val doc: SealedDoc,
     ) : RelayV2
 
-    /** 遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、家のほかの端末に配る。保存しない。 */
+    /** 遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、グループのほかの端末に配る。保存しない。 */
     @Serializable
     @SerialName("control")
     data class Control(

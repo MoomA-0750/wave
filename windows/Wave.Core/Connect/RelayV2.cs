@@ -254,7 +254,7 @@ public abstract record RelayV2
         public required SealedDoc Doc { get; init; }
     }
 
-    /// <summary>遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、家のほかの端末に配る。保存しない。</summary>
+    /// <summary>遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、グループのほかの端末に配る。保存しない。</summary>
     public sealed record Control : RelayV2
     {
         public required SealedDoc Doc { get; init; }

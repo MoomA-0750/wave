@@ -25,7 +25,7 @@ public enum DocOpen: Equatable {
 /// 文字列を C# の StringComparer.Ordinal と同じく、UTF-16 の符号単位で比べる。
 func ordinalLess(_ a: String, _ b: String) -> Bool { a.utf16.lexicographicallyPrecedes(b.utf16) }
 
-/// SealedDoc（D-1）: 本文を書き込みごとの内容鍵（AES-256-GCM）で暗号化し、内容鍵を家の端末ごとに HPKE で包み、全体に書き手が署名する（Android 版と同じ）。
+/// SealedDoc（D-1）: 本文を書き込みごとの内容鍵（AES-256-GCM）で暗号化し、内容鍵をグループの端末ごとに HPKE で包み、全体に書き手が署名する（Android 版と同じ）。
 public enum DocSealer {
     public static let docLabel = "wave-v2-doc"
     private static let wrapInfoLabel = "wave-v2-wrap"
@@ -39,7 +39,7 @@ public enum DocSealer {
     ) throws -> SealedDoc {
         if plaintext.count > maxPlaintext { throw ConnectError.invalidArgument("plaintext too large") }
         if chain.members[signer.deviceId] == nil { throw ConnectError.invalidArgument("writer is not a member") }
-        // 包む宛先を家の一部の端末に絞る（ログインを渡す命令、ADR-0015）。nil なら家の全端末
+        // 包む宛先をグループの一部の端末に絞る（ログインを渡す命令、ADR-0015）。nil ならグループの全端末
         if let only, only.isEmpty || !only.allSatisfy({ chain.members[$0] != nil }) { throw ConnectError.invalidArgument("recipient is not a member") }
         let header = DocHeader(
             kind: kind, householdId: chain.householdId, writerId: signer.deviceId, version: version, prevHash: prevHash, headSeq: chain.headSeq,

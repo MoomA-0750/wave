@@ -58,7 +58,7 @@ impl SoftwareDevice {
         &self.kx_pub
     }
 
-    /// 家に加わるときの鍵の記述。
+    /// グループに加わるときの鍵の記述。
     pub fn member_keys(&self, role: Role) -> MemberKeys {
         chain::member_keys(self, &self.kx_pub, role)
     }

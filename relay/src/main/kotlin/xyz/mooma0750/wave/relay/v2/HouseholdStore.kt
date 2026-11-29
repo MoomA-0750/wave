@@ -23,7 +23,7 @@ import java.security.interfaces.ECPublicKey
 import java.util.Base64
 
 /**
- * 中継 v2 の家（Phase 6b、D-2・D-4・D-6・D-7）。家は1つ（L-13）。サーバーは SealedDoc の中身を読まず、見出しと送り手の接続の端末 ID で判断する。
+ * 中継 v2 のグループ（Phase 6b、D-2・D-4・D-6・D-7）。グループは1つ（L-13）。サーバーは SealedDoc の中身を読まず、見出しと送り手の接続の端末 ID で判断する。
  * 状態の書き込みはファイルに書いてから返事をする。保存するのは最新のカーソルとキューだけ。storeId はファイルと一緒に永続化する。
  * transfer の途中（pending）はメモリだけに持つ（再起動で消えてよい）。
  */
@@ -105,7 +105,7 @@ class HouseholdStore(
         return RelayV2.Welcome(deviceId, persisted.storeId, current?.householdId, current?.headSeq, current?.headHash, persisted.activeDeviceId, online, latest(), persisted.claimOrders)
     }
 
-    /** 接続の認証に使う公開鍵。家があれば今の端末だけ、無ければ起動時の設定の鍵だけ。 */
+    /** 接続の認証に使う公開鍵。グループがあれば今の端末だけ、無ければ起動時の設定の鍵だけ。 */
     @Synchronized
     fun authKey(deviceId: String): ECPublicKey? {
         val current = chain
@@ -239,7 +239,7 @@ class HouseholdStore(
     @Synchronized
     fun library(): LibraryState? = persisted.library?.let { LibraryState(it.version, it.doc, persisted.storeId) }
 
-    /** ライブラリを書く（ADR-0013）。家のどの端末も書ける（再生中でなくてよい）。版の CAS。 */
+    /** ライブラリを書く（ADR-0013）。グループのどの端末も書ける（再生中でなくてよい）。版の CAS。 */
     @Synchronized
     fun putLibrary(
         sender: String,
@@ -312,7 +312,7 @@ class HouseholdStore(
         return ClaimResult.Ok(RelayV2.ActiveChanged(next.activeDeviceId, claimId, next.claimOrder, pendingOwner = sender))
     }
 
-    /** claim・transfer の命令を受けられない理由（家が無い → player でない → 命令が正しくない の順）。受けられれば null。 */
+    /** claim・transfer の命令を受けられない理由（グループが無い → player でない → 命令が正しくない の順）。受けられれば null。 */
     private fun commandProblem(
         sender: String,
         claimId: String,

@@ -6,7 +6,7 @@ enum PlayButtonPolicy {
         /// 手元のキューで新しい再生として claim する。
         case claim
 
-        /// 家で最後に鳴った再生（キューと位置）に手元を合わせてから claim する。
+        /// グループで最後に鳴った再生（キューと位置）に手元を合わせてから claim する。
         case syncAndClaim
 
         /// 一時停止して、最新の状態とアカウントタグがそろうのを待つ。
@@ -41,7 +41,7 @@ enum PlayButtonPolicy {
     ) -> Decision {
         // 曲を選ぶのは、いつでも新しい再生（L-3）
         if newSelection || !inHousehold { return .claim }
-        // 前面で再生ボタンを押したら、待たずにこの端末で鳴らす。キューは家で最後に鳴ったもの（ほかの端末で鳴っていればその位置）に合わせる
+        // 前面で再生ボタンを押したら、待たずにこの端末で鳴らす。キューはグループで最後に鳴ったもの（ほかの端末で鳴っていればその位置）に合わせる
         // （Android と同じ。止まっている間も合わせてある。ほかの端末は claim で止まる）。状態がそろう前は手元のまま鳴らす
         if foreground && (hasLocalQueue || !retreated) { return stateSettled && hasAccountTag ? .syncAndClaim : .claim }
         if !retreated { return .claim }

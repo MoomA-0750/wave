@@ -5,7 +5,7 @@ import QtQuick.Controls.impl
 import QtQuick.Layouts
 import wave
 
-// 端末の連携のページ（GTK 版・Mac の DevicesPageView と同じ並び）: 知らせの帯・ほかの端末で鳴っている曲・はじめる（家に加わる）・
+// 端末の連携のページ（GTK 版・Mac の DevicesPageView と同じ並び）: 知らせの帯・ほかの端末で鳴っている曲・はじめる（グループに加わる）・
 // 加入の手順（QR と6桁）・連携している端末・中継。
 Flickable {
     id: page
@@ -83,7 +83,7 @@ Flickable {
             }
         }
 
-        // はじめる（家に加わる・新しく始める）
+        // はじめる（グループに加わる・新しく始める）
         Card_ {
             visible: !!page.d.showJoin
             Label { text: Style.t("はじめる", "Get started"); font.weight: Font.Bold; color: Style.foreground }

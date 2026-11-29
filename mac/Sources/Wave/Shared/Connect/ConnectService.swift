@@ -73,7 +73,7 @@ final class ConnectService {
         let (state, device) = DeviceKeys.loadOrCreate()
         AppPaths.log("connect-v2 keys state=\(state.rawValue)")
         if state == .created {
-            // 新しい鍵（端末 ID が変わる）: その端末 ID で入っていた家の記録は使えないので消す（加入し直す）
+            // 新しい鍵（端末 ID が変わる）: その端末 ID で入っていたグループの記録は使えないので消す（加入し直す）
             ConnectKeychain.delete(ConnectKeychain.stateAccount)
         }
         guard let device else {
@@ -174,7 +174,7 @@ final class ConnectService {
         }
         // 接続に関係なく回す（transfer の期限・アカウントタグの計算）
         worker.startTicking()
-        // Mac は画面がある間ずっと中継につなぐ（家に入っていなければ、中継は認証で断る）
+        // Mac は画面がある間ずっと中継につなぐ（グループに入っていなければ、中継は認証で断る）
         worker.relay.acquire()
         watchWakes(worker.relay)
     }
@@ -331,25 +331,25 @@ final class ConnectService {
         worker.post { try worker.client?.acceptStoreReset() }
     }
 
-    /// 起動時の設定の鍵の端末で、家を作る（家が無いときだけ中継が受ける）。
+    /// 起動時の設定の鍵の端末で、グループを作る（グループが無いときだけ中継が受ける）。
     func createHousehold() {
         guard let worker else { return }
         worker.post { try worker.createHousehold() }
     }
 
-    /// 家から外された端末で、本人が押したら、この端末の家の記録を消す。
+    /// グループから外された端末で、本人が押したら、この端末のグループの記録を消す。
     func forgetHousehold() {
         guard let worker else { return }
         worker.post { worker.forgetHousehold() }
     }
 
-    /// 開発用: 家の端末の種類を仮に替える（"api"・"pc"・"phone"）。
+    /// 開発用: グループの端末の種類を仮に替える（"api"・"pc"・"phone"）。
     func debugSetKind(_ deviceId: String, _ kind: String) {
         guard let worker else { return }
         worker.post { worker.rememberKind(deviceId, kind) }
     }
 
-    /// 家の wave-api にログインを渡す（ADR-0015）。本人が確認の画面で「渡す」を押したときだけ呼ぶ。@return 送ったか
+    /// グループの wave-api にログインを渡す（ADR-0015）。本人が確認の画面で「渡す」を押したときだけ呼ぶ。@return 送ったか
     func grantLogin(_ deviceId: String) async -> Bool {
         guard let worker, deviceId != worker.keys.deviceId else { return false }
         guard case (.loaded, let credentials?) = AppServices.credentials.load() else { return false }
@@ -362,7 +362,7 @@ final class ConnectService {
         return sent == true
     }
 
-    /// 家から他の端末を外す。@return 外したか
+    /// グループから他の端末を外す。@return 外したか
     func removeMember(_ deviceId: String) async -> Bool {
         guard let worker, deviceId != worker.keys.deviceId else { return false }
         let record = try? await worker.onEngine { () -> ChainRecord? in
@@ -375,7 +375,7 @@ final class ConnectService {
         return removed
     }
 
-    // MARK: 加入（A: 家の端末が QR を出す、B: 加わる端末が文字列を貼る）
+    // MARK: 加入（A: グループの端末が QR を出す、B: 加わる端末が文字列を貼る）
 
     func cancelPairing() {
         pairingCancel?.cancel()
@@ -388,7 +388,7 @@ final class ConnectService {
 
     func enterCode(_ code: String) { codes?.tryWrite(code) }
 
-    /// A: 家の端末として、加わる端末に QR（と文字列）を出す。
+    /// A: グループの端末として、加わる端末に QR（と文字列）を出す。
     func startOffer() {
         guard let worker else { return }
         cancelPairing()
@@ -399,7 +399,7 @@ final class ConnectService {
         runPairing(cancel) { try await self.runOffer(worker, entered, cancel) }
     }
 
-    /// B: 家の端末が出した文字列（wave-pair:…）で加わる。
+    /// B: グループの端末が出した文字列（wave-pair:…）で加わる。
     func accept(_ offerText: String) {
         guard let worker else { return }
         cancelPairing()
@@ -549,7 +549,7 @@ final class ConnectService {
         }
     }
 
-    /// A: 6桁の照合の後、B を家に加える。
+    /// A: 6桁の照合の後、B をグループに加える。
     private func addMember(_ worker: ConnectWorker, _ memberKeysJson: String, _ peerPublicKey: Data) async throws -> Bool {
         let prepared = try await worker.onEngine { () -> (record: ChainRecord?, memberId: String)? in
             guard let engine = worker.client, let chain = engine.verifiedChain() else { return nil }
@@ -559,7 +559,7 @@ final class ConnectService {
             // 保存を作り直した端末が同じ鍵で加わり直す: 既にいるので追記しない
             if let existing = chain.members[member.deviceId], existing.keys.kxPub == member.kxPub { return (nil, member.deviceId) }
             let record = try MemberChain.add(signer: worker.keys, chain: chain, target: member)
-            // 積む前に、鎖として通ることを確かめる（相手の kx の署名が壊れていると、家の全端末がその鎖を拒んで止まる）
+            // 積む前に、鎖として通ることを確かめる（相手の kx の署名が壊れていると、グループの全端末がその鎖を拒んで止まる）
             guard let records = engine.verifiedRecords(), case .ok = MemberChain.verify(records + [record]) else { return nil }
             return (record, member.deviceId)
         }
@@ -641,7 +641,7 @@ final class ConnectService {
                 outcome = .joined
                 break
             }
-            // 家に入れてもらったら、つなぎ直して鎖を取る（認証は中継の鎖の今の端末で行う）
+            // グループに入れてもらったら、つなぎ直して鎖を取る（認証は中継の鎖の今の端末で行う）
             relay.reconnect()
             let finished = await waiter.wait(timeoutMs: wait, cancel: cancel)
             try cancel.throwIfCancelled()
@@ -685,7 +685,7 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
     private let clockStart = clock_gettime_nsec_np(CLOCK_MONOTONIC)
     private let labelsUrl = AppPaths.file("connect-v2-labels.json")
 
-    /// 家の端末の種類（表示の絵だけ）。相手は中継につながったときにしか知らせないので、名前と同じくファイルに覚える。
+    /// グループの端末の種類（表示の絵だけ）。相手は中継につながったときにしか知らせないので、名前と同じくファイルに覚える。
     private let kindsUrl = AppPaths.file("connect-v2-kinds.json")
 
     weak var owner: ConnectService?
@@ -763,7 +763,7 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
         #endif
     }
 
-    /// 家の端末に名乗る種類（表示の絵だけに使う）。受け手が知っている種類は "pc"・"phone"・"api" だけなので、
+    /// グループの端末に名乗る種類（表示の絵だけに使う）。受け手が知っている種類は "pc"・"phone"・"api" だけなので、
     /// iPad も Android のタブレットと同じく "phone" と名乗る。
     static var deviceKind: String {
         #if os(macOS)
@@ -929,7 +929,7 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
     private var profileSeenOnline: Set<String> = []
     private var lastRelayStatus = RelayStatus.disconnected
 
-    /// 中継につながったとき・家の端末が増えたときに、この Mac の名前を家に知らせる（作業の列で）。
+    /// 中継につながったとき・グループの端末が増えたときに、この Mac の名前をグループに知らせる（作業の列で）。
     private func maybeSendProfile(_ engine: ConnectClient?) {
         let status = relay?.status ?? .disconnected
         if status != lastRelayStatus {
@@ -982,10 +982,10 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
         toUi { [owner] in owner?.apply(info, members, remote, mirror) }
     }
 
-    /// 前に合わせた家の最新の再生（同じ状態で置き直さない）。
+    /// 前に合わせたグループの最新の再生（同じ状態で置き直さない）。
     private var stagedKey: String?
 
-    /// エンジンの列で: この端末が鳴らしていない間、手元のキューと位置を、家で最後に鳴った端末の再生（同じアカウント）に合わせておく
+    /// エンジンの列で: この端末が鳴らしていない間、手元のキューと位置を、グループで最後に鳴った端末の再生（同じアカウント）に合わせておく
     /// （Android の stageLatest と同じ）。play なら（本人が手元で再生を押した直後）、今の位置まで合わせて鳴らす（この後 claim する）。
     private func stageLatest(_ engine: ConnectClient, play: Bool) {
         guard !engine.isWriter, let state = tagState else { return }
@@ -1279,7 +1279,7 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
         case .claim:
             try claimLocal(engine)
         case .syncAndClaim:
-            // 家で最後に鳴った再生（今ほかの端末で鳴っていれば、その位置）に合わせてから、この端末の再生にする
+            // グループで最後に鳴った再生（今ほかの端末で鳴っていれば、その位置）に合わせてから、この端末の再生にする
             stageLatest(engine, play: true)
             try claimLocal(engine)
         case .resumeAndClaim:
@@ -1359,9 +1359,9 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
             historySent: c.historySent, capturedAtMs: clockMs, volumePercent: c.volumePercent, shuffle: c.shuffle)
     }
 
-    // MARK: 家の作成・記録の削除・鎖の追記
+    // MARK: グループの作成・記録の削除・鎖の追記
 
-    /// 起動時の設定の鍵の端末で、家を作る（家が無いときだけ中継が受ける）。
+    /// 起動時の設定の鍵の端末で、グループを作る（グループが無いときだけ中継が受ける）。
     func createHousehold() throws {
         guard let engine = client, engine.householdId == nil else { return }
         engine.beginCreateHousehold()
@@ -1372,7 +1372,7 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
         AppPaths.log("connect-v2 household create sent=\(sent)")
     }
 
-    /// 家から外された端末で、本人が押したら、この端末の家の記録を消す。
+    /// グループから外された端末で、本人が押したら、この端末のグループの記録を消す。
     func forgetHousehold() {
         client?.clearLocal()
         ConnectKeychain.delete(ConnectKeychain.stateAccount)

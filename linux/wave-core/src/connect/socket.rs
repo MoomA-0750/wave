@@ -109,7 +109,7 @@ pub enum RelayStatus {
     Connected,
     /// 名前を解決できない（Tailscale につながっていない）。
     TailnetUnreachable,
-    /// 中継に届くが、この端末は家に入っていない（認証で断られた・外された）。
+    /// 中継に届くが、この端末はグループに入っていない（認証で断られた・外された）。
     NotMember,
     Failed,
 }
@@ -218,7 +218,7 @@ impl RelaySocket {
         self.set_status(&mut inner, RelayStatus::Disconnected);
     }
 
-    /// 断られた（家に入っていなかった）後に、つなぎ直す（加入の後）。
+    /// 断られた（グループに入っていなかった）後に、つなぎ直す（加入の後）。
     pub fn reconnect(&self) {
         let mut inner = self.inner.lock().unwrap();
         if !inner.wanted || inner.outbox.is_some() || inner.status == RelayStatus::Connecting {
@@ -253,7 +253,7 @@ impl RelaySocket {
         }
     }
 
-    /// つないでいてもつなぎ直す（家の記録を消した後に、新しい家の welcome を受け取る）。
+    /// つないでいてもつなぎ直す（グループの記録を消した後に、新しいグループの welcome を受け取る）。
     pub fn restart(&self) {
         let mut inner = self.inner.lock().unwrap();
         if !inner.wanted {
@@ -274,7 +274,7 @@ impl RelaySocket {
         inner.status == RelayStatus::Connected && inner.outbox.as_ref().is_some_and(|tx| tx.send(json).is_ok())
     }
 
-    /// 家に入っていない端末から、加入の第1手を送って返事を待つ（/v2/pair、認証なし）。届かなければ None。
+    /// グループに入っていない端末から、加入の第1手を送って返事を待つ（/v2/pair、認証なし）。届かなければ None。
     pub async fn pair(&self, pair_hello_in: String) -> Option<String> {
         let url = format!("{}/v2/pair", self.endpoint.base);
         let attempt = async {

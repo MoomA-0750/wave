@@ -87,7 +87,7 @@ public enum RelayV2: Equatable, Sendable {
     case yieldDelivery(YieldDelivery)
     case yielded(Yielded)
 
-    /// 遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、家のほかの端末に配る。保存しない。
+    /// 遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、グループのほかの端末に配る。保存しない。
     case control(Control)
 
     case release(Release)

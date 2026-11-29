@@ -60,7 +60,7 @@ class ConnectV2Manager(
     baseUrl: String,
     relayHost: String,
     storageFile: File,
-    /** 家の端末の表示名（加入のときに相手から聞いた名前）。鎖には名前を入れないので、この端末だけが知っている。 */
+    /** グループの端末の表示名（加入のときに相手から聞いた名前）。鎖には名前を入れないので、この端末だけが知っている。 */
     private val labelsFile: File,
     /** 画面が前面にあるか（引き取った曲の再生を始めてよいか）。 */
     private val uiInForeground: () -> Boolean,
@@ -132,7 +132,7 @@ class ConnectV2Manager(
     private val mutableInfo = MutableStateFlow(Info())
     val info: StateFlow<Info> = mutableInfo
 
-    /** 家の端末（表示）。名前を知らない端末は ID の頭だけ。 */
+    /** グループの端末（表示）。名前を知らない端末は ID の頭だけ。 */
     data class MemberView(
         val deviceId: String,
         val label: String,
@@ -154,7 +154,7 @@ class ConnectV2Manager(
     @Volatile
     private var labels: Map<String, String> = emptyMap()
 
-    /** 家の端末の種類（端末が知らせてきたもの。表示の絵だけ）。相手は中継につながったときにしか知らせないので、名前と同じくファイルに覚える。 */
+    /** グループの端末の種類（端末が知らせてきたもの。表示の絵だけ）。相手は中継につながったときにしか知らせないので、名前と同じくファイルに覚える。 */
     @Volatile
     private var kinds: Map<String, String> = emptyMap()
 
@@ -238,11 +238,11 @@ class ConnectV2Manager(
         )
     }
 
-    /** 前に合わせた家の最新の再生（同じ状態で置き直さない）。 */
+    /** 前に合わせたグループの最新の再生（同じ状態で置き直さない）。 */
     private var stagedKey: String? = null
 
     /**
-     * エンジンのスレッドで: この端末が鳴らしていない間、手元のキューと位置を、家で最後に鳴った端末の再生（同じアカウント）に合わせておく。
+     * エンジンのスレッドで: この端末が鳴らしていない間、手元のキューと位置を、グループで最後に鳴った端末の再生（同じアカウント）に合わせておく。
      * 再生ボタンを押す前から正しいキューが出ていて、押せばそのまま続きから鳴る。
      * play なら（本人が手元で再生を押した直後）、今の位置まで合わせて鳴らしたままにする（この後 claim する）。
      */
@@ -297,7 +297,7 @@ class ConnectV2Manager(
     private var profileSeenOnline: Set<String> = emptySet()
 
     /**
-     * エンジンのスレッドで: 中継につながったとき・家の端末が増えたとき・ほかの端末が新しくつながってきたときに、この端末の名前を家に知らせる
+     * エンジンのスレッドで: 中継につながったとき・グループの端末が増えたとき・ほかの端末が新しくつながってきたときに、この端末の名前をグループに知らせる
      * （知らせはその時つながっている端末にしか届かない）。
      */
     private fun maybeSendProfile(engine: ConnectClient?) {
@@ -319,7 +319,7 @@ class ConnectV2Manager(
     fun playOnDevice(deviceId: String) = post { Log.i(WaveApplication.LOG_TAG, "connect-v2 remote transfer requested=${client?.requestRemoteTransfer(deviceId)}") }
 
     /**
-     * ほかの端末で鳴っている間に曲を選んだ: 再生サービスが音を出さずに用意したキューを家に置き、その端末で鳴らしてもらう。
+     * ほかの端末で鳴っている間に曲を選んだ: 再生サービスが音を出さずに用意したキューをグループに置き、その端末で鳴らしてもらう。
      * 再生サービスから Main で呼ぶ。
      */
     fun playOnRemote(target: String) {
@@ -409,7 +409,7 @@ class ConnectV2Manager(
     /** 端末の保存が読めない（作り直すまで Connect v2 を使わない）。 */
     val unreadable: StateFlow<Boolean> = mutableUnreadable
 
-    /** 家ごとのアカウントタグと、確かめたログインの世代（1つの参照で置き換える、レビュー p6b34 低-1）。 */
+    /** グループごとのアカウントタグと、確かめたログインの世代（1つの参照で置き換える、レビュー p6b34 低-1）。 */
     private data class TagState(
         val householdId: String,
         val tag: String,
@@ -436,7 +436,7 @@ class ConnectV2Manager(
     private var cursorJob: Job? = null
     private var queueJob: Job? = null
 
-    /** 家の再生中の端末か（キューの書き出しを書き手のときだけにする、レビュー p6b34 中-1）。 */
+    /** グループの再生中の端末か（キューの書き出しを書き手のときだけにする、レビュー p6b34 中-1）。 */
     @Volatile
     private var writer = false
 
@@ -467,7 +467,7 @@ class ConnectV2Manager(
         }
     }
 
-    /** 開発用: 家の端末（ID の頭か表示名）の種類を覚え直す（wave-api の行を、wave-api が加わる前に確かめる）。 */
+    /** 開発用: グループの端末（ID の頭か表示名）の種類を覚え直す（wave-api の行を、wave-api が加わる前に確かめる）。 */
     fun debugSetKind(
         device: String,
         kind: String,
@@ -640,8 +640,8 @@ class ConnectV2Manager(
         }
 
     /**
-     * 本人の Verified のアカウントから、家ごとのアカウントタグを作る（D-3）。値はログに出さない。
-     * 中継の接続に関係なく、家の ID が分かっていて、ログインの世代が変わったときに作り直す（レビュー p6b34 高-4）。重ねて走らせない。
+     * 本人の Verified のアカウントから、グループごとのアカウントタグを作る（D-3）。値はログに出さない。
+     * 中継の接続に関係なく、グループの ID が分かっていて、ログインの世代が変わったときに作り直す（レビュー p6b34 高-4）。重ねて走らせない。
      */
     private fun refreshAccountTagIfNeeded(householdId: String) {
         val current = tagState
@@ -764,12 +764,12 @@ class ConnectV2Manager(
         when (decision) {
             PlayButtonPolicy.Decision.Claim -> claimLocal(engine, newSelection)
             PlayButtonPolicy.Decision.SyncAndClaim -> {
-                // 家で最後に鳴った再生（今ほかの端末で鳴っていれば、その位置）に合わせてから、この端末の再生にする
+                // グループで最後に鳴った再生（今ほかの端末で鳴っていれば、その位置）に合わせてから、この端末の再生にする
                 stageLatest(engine, play = true)
                 claimLocal(engine, newSelection)
             }
             PlayButtonPolicy.Decision.ResumeAndClaim -> {
-                // 待ちで止めた再生を戻して、新しい再生として claim する（家で最後に鳴ったキューに合わせてから）
+                // 待ちで止めた再生を戻して、新しい再生として claim する（グループで最後に鳴ったキューに合わせてから）
                 stageLatest(engine, play = false)
                 runBlocking(Dispatchers.Main) { host.endpoint?.resume() }
                 claimLocal(engine, newSelection)
@@ -796,7 +796,7 @@ class ConnectV2Manager(
 
     /**
      * 中継につないで、今の接続の最新の状態とアカウントタグがそろうまで（最大 SETTLE_WAIT_MS）待ってから、D-9 の判断をする。
-     * そろわなければ鳴らさずに知らせる。家から外された・tailnet に届かないときは待たない（再レビュー 低-J）。
+     * そろわなければ鳴らさずに知らせる。グループから外された・tailnet に届かないときは待たない（再レビュー 低-J）。
      */
     private suspend fun decideAfterWait(
         intent: Long,
@@ -887,7 +887,7 @@ class ConnectV2Manager(
 
     fun acceptStoreReset() = post { client?.acceptStoreReset() }
 
-    /** 起動時の設定の鍵の端末で、家を作る（L-13。家が無いときだけ中継が受ける）。 */
+    /** 起動時の設定の鍵の端末で、グループを作る（L-13。グループが無いときだけ中継が受ける）。 */
     fun createHousehold() =
         post {
             val engine = client ?: return@post
@@ -901,7 +901,7 @@ class ConnectV2Manager(
             Log.i(WaveApplication.LOG_TAG, "connect-v2 household create sent=$sent")
         }
 
-    /** 読めない保存を捨てて、家に加わり直す。 */
+    /** 読めない保存を捨てて、グループに加わり直す。 */
     fun resetUnreadable() =
         post {
             storage.reset()
@@ -909,7 +909,7 @@ class ConnectV2Manager(
             load()
         }
 
-    /** 家から外された（中継が接続を断る）端末で、本人が押したら、この端末の家の記録を消して加わり直せるようにする。 */
+    /** グループから外された（中継が接続を断る）端末で、本人が押したら、この端末のグループの記録を消して加わり直せるようにする。 */
     fun forgetHousehold() =
         post {
             client?.clearLocal()
@@ -917,14 +917,14 @@ class ConnectV2Manager(
             tagState = null
             seenGeneration = null
             load()
-            // 今の接続は前の家の welcome を受けたまま（storeId が分からない）なので、つなぎ直す
+            // 今の接続は前のグループの welcome を受けたまま（storeId が分からない）なので、つなぎ直す
             relay.restart()
             Log.i(WaveApplication.LOG_TAG, "connect-v2 household forgotten")
         }
 
     // --- 加入（PairingV2Controller から） ---
 
-    /** この端末の家の鍵の記述（Hello の拡張）。 */
+    /** この端末のグループの鍵の記述（Hello の拡張）。 */
     suspend fun selfMemberKeysJson(): String =
         kotlinx.coroutines.withContext(dispatcher) {
             ConnectJson.json.encodeToString(
@@ -933,13 +933,13 @@ class ConnectV2Manager(
             )
         }
 
-    /** A 側: Confirm の拡張（家に入っていなければ null）。 */
+    /** A 側: Confirm の拡張（グループに入っていなければ null）。 */
     suspend fun joinInfoJson(): String? =
         kotlinx.coroutines.withContext(dispatcher) {
             client?.joinInfo()?.let { ConnectJson.json.encodeToString(ConnectClient.JoinInfo.serializer(), it) }
         }
 
-    /** A 側: 6桁の照合の後、B を家に加える。中継の返事を待つ。@return 加えたか */
+    /** A 側: 6桁の照合の後、B をグループに加える。中継の返事を待つ。@return 加えたか */
     suspend fun addMember(
         memberKeysJson: String,
         peerPublicKey: ByteArray,
@@ -954,7 +954,7 @@ class ConnectV2Manager(
                 // 保存を作り直した端末が同じ鍵で加わり直す: 既にいるので追記しない（B は6桁で確かめた頭の鎖で受け入れる、再レビュー 中-F）
                 if (chain.members[member.deviceId]?.keys?.kxPub == member.kxPub) return@withContext (null to member.deviceId)
                 val record = MemberChain.add(keys, chain, member)
-                // 積む前に、鎖として通ることを確かめる（相手の kx の署名が壊れていると、家の全端末がその鎖を拒んで止まる）
+                // 積む前に、鎖として通ることを確かめる（相手の kx の署名が壊れていると、グループの全端末がその鎖を拒んで止まる）
                 val records = client?.verifiedRecords() ?: return@withContext null
                 if (MemberChain.verify(records + record) !is xyz.mooma0750.wave.handoff.v2.ChainVerification.Ok) return@withContext null
                 record to member.deviceId
@@ -965,11 +965,11 @@ class ConnectV2Manager(
     }
 
     /**
-     * 家から他の端末を外す（player だけ、最後の player は外せない。中継はその端末の接続を切る）。@return 外したか
+     * グループから他の端末を外す（player だけ、最後の player は外せない。中継はその端末の接続を切る）。@return 外したか
      * この端末自身を外すのは、まだ扱わない。
      */
     /**
-     * 家の wave-api にログインを渡す（ADR-0015）。本人が確かめて押したときだけ呼ぶ。宛先の鍵にだけ包む。
+     * グループの wave-api にログインを渡す（ADR-0015）。本人が確かめて押したときだけ呼ぶ。宛先の鍵にだけ包む。
      * @return 送ったか（届いたかは分からない）
      */
     suspend fun grantLogin(
@@ -1027,7 +1027,7 @@ class ConnectV2Manager(
         } == true
     }
 
-    /** B 側: 6桁の照合の後、A の Confirm の床で加入を待つ。@return 待ち始めたか（保存が読めない・既に別の家に入っている等は false） */
+    /** B 側: 6桁の照合の後、A の Confirm の床で加入を待つ。@return 待ち始めたか（保存が読めない・既に別のグループに入っている等は false） */
     suspend fun expectJoin(
         joinInfoJson: String,
         inviterPublicKey: ByteArray,
@@ -1045,7 +1045,7 @@ class ConnectV2Manager(
     /** 加入の待ちをやめた（時間切れ・取り下げ）。 */
     fun cancelJoin() = post { client?.cancelJoin() }
 
-    /** 家に入っているか（加入の待ちが見る）。 */
+    /** グループに入っているか（加入の待ちが見る）。 */
     suspend fun inHousehold(): Boolean = withContext(dispatcher) { client?.householdId != null }
 
     /** 表示・debug 用の要約（件数と真偽値だけ）。 */
@@ -1083,13 +1083,13 @@ class ConnectV2Manager(
         /** 退いた端末の再生ボタンで、中継につなげず最新の状態を確かめられなかった（D-9）。 */
         const val RELAY_UNREACHABLE = "relay_unreachable"
 
-        /** 退いた端末の再生ボタンで、中継がこの端末を家の端末として受け付けなかった。 */
+        /** 退いた端末の再生ボタンで、中継がこの端末をグループの端末として受け付けなかった。 */
         const val NOT_MEMBER = "not_member_play"
 
         /** 退いた端末の再生ボタンで、アカウントを確かめられず、他の端末で同じアカウントが鳴っているか決められなかった。 */
         const val ACCOUNT_UNVERIFIED = "account_unverified_play"
 
-        /** 家を作る要求を中継に送れなかった。 */
+        /** グループを作る要求を中継に送れなかった。 */
         const val HOUSEHOLD_CREATE_UNSENT = "household_create_unsent"
 
         /** 遠隔操作を送れなかった。 */

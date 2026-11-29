@@ -19,7 +19,7 @@ services:
     ports:
       - "127.0.0.1:8792:8791"
     restart: unless-stopped
-  # ほかのアプリ向けの API（ADR-0015、docs/wave-api.md）。家の端末の1つとして中継につなぐ。家の鍵とログインは ./api-data に置く
+  # ほかのアプリ向けの API（ADR-0015、docs/wave-api.md）。グループの端末の1つとして中継につなぐ。グループの鍵とログインは ./api-data に置く
   wave-api:
     image: eclipse-temurin:21-jre-alpine
     command: ["/app/bin/api"]

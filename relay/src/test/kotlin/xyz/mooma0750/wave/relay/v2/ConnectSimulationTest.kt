@@ -11,7 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 端末なしの多端末テスト（Phase 6b）。本物の家の状態と ConnectClient を、決まった順の配送でつなぐ。 */
+/** 端末なしの多端末テスト（Phase 6b）。本物のグループの状態と ConnectClient を、決まった順の配送でつなぐ。 */
 class ConnectSimulationTest {
     private var now = 1_000_000L
     private lateinit var relay: FakeRelay
@@ -22,7 +22,7 @@ class ConnectSimulationTest {
         relay = FakeRelay(listOf(a.publicKeyB64), nowMs = { now })
         val genesis = MemberChain.genesis(a, a.keys)
         relay.store.createHousehold(a.deviceId, genesis)
-        // A は家を作ると押した端末、ほかは A の Confirm の床（genesis の頭）で加入を待つ端末（最初の鎖を無条件に信じない）
+        // A はグループを作ると押した端末、ほかは A の Confirm の床（genesis の頭）で加入を待つ端末（最初の鎖を無条件に信じない）
         a.client.beginCreateHousehold()
         val genesisInfo = ConnectClient.JoinInfo(MemberChain.hash(genesis), 0, MemberChain.hash(genesis), relay.store.storeId, 0, 0)
         (listOf(b) + extra).forEach { it.client.expectJoin(genesisInfo, a.deviceId) }
@@ -156,7 +156,7 @@ class ConnectSimulationTest {
         b.accountTag = "tag-account-2"
         a.startPlaying("queue-A")
         relay.run()
-        // 家の最新の再生が別のアカウントなので、B は claim しない（手元だけで鳴る）
+        // グループの最新の再生が別のアカウントなので、B は claim しない（手元だけで鳴る）
         b.startPlaying("queue-other-account")
         relay.run()
         assertFalse(b.client.isWriter)
@@ -228,17 +228,17 @@ class ConnectSimulationTest {
         setUp()
         a.startPlaying("queue-A")
         relay.run()
-        // C は家の外。A の Confirm（6桁で確かめた通信路）で床を受け取った体で、加入を待つ
+        // C はグループの外。A の Confirm（6桁で確かめた通信路）で床を受け取った体で、加入を待つ
         val c = SimDevice("C", { relay }, { now })
         val info = requireNotNull(a.client.joinInfo())
         c.client.expectJoin(info, inviterDeviceId = a.deviceId)
-        // A が C を加える前に C がつながれない（中継は家の端末だけを認証する）ので、A が先に加える
+        // A が C を加える前に C がつながれない（中継はグループの端末だけを認証する）ので、A が先に加える
         relay.fromClient(a.deviceId, RelayV2.ChainAppend(MemberChain.add(a, requireNotNull(a.client.verifiedChain()), c.keys)))
         relay.run()
         c.connect()
         relay.run()
         assertEquals(a.client.householdId, c.client.householdId)
-        // 家の状態を読め、引き取れる
+        // グループの状態を読め、引き取れる
         assertTrue(c.events.any { it is ClientEvent.RemoteChanged && it.writer == a.deviceId })
         assertTrue(c.client.requestTransfer())
         relay.run()
@@ -258,7 +258,7 @@ class ConnectSimulationTest {
         c.connect()
         relay.run()
         assertEquals(null, c.client.householdId)
-        // 別の家の ID を名乗る Confirm → 分岐として知らせる
+        // 別のグループの ID を名乗る Confirm → 分岐として知らせる
         val d = SimDevice("D", { relay }, { now })
         d.client.expectJoin(info.copy(householdId = "another-household"), inviterDeviceId = a.deviceId)
         relay.fromClient(a.deviceId, RelayV2.ChainAppend(MemberChain.add(a, requireNotNull(a.client.verifiedChain()), d.keys)))
@@ -447,7 +447,7 @@ class ConnectSimulationTest {
     @Test
     fun deviceNotExpectingAHouseholdRejectsARelayMadeHousehold() {
         setUp()
-        // 中継が自分の鍵で家を作り、家に入っていない端末 D を加えた鎖を見せる
+        // 中継が自分の鍵でグループを作り、グループに入っていない端末 D を加えた鎖を見せる
         val attacker = SimDevice("X", { relay }, { now })
         val d = SimDevice("D", { relay }, { now })
         val genesis = MemberChain.genesis(attacker, attacker.keys)
@@ -541,7 +541,7 @@ class ConnectSimulationTest {
         assertTrue(b.persisted.cursorFloor > floor, "上がった床が保存されない")
     }
 
-    /** 朝の2台の確認と同じ順番（家を作る→加わる→再生→引き取り→引き取られた端末で曲を選ぶ→切れて戻る）。 */
+    /** 朝の2台の確認と同じ順番（グループを作る→加わる→再生→引き取り→引き取られた端末で曲を選ぶ→切れて戻る）。 */
     @Test
     fun theTwoDeviceWalkthroughInOrder() {
         setUp()
@@ -654,7 +654,7 @@ class ConnectSimulationTest {
         relay.store.append(a.deviceId, MemberChain.add(a, chain, c.keys))
         c.client.onMessage(RelayV2.Chain(relay.store.chainFrom(0)))
         assertTrue(c.events.contains(ClientEvent.Joined), "起き直した後に加入を受け入れない")
-        // 取り下げた待ちでは、後で鎖を受けても黙って家に入らない
+        // 取り下げた待ちでは、後で鎖を受けても黙ってグループに入らない
         val d = SimDevice("D", { relay }, { now })
         d.client.expectJoin(a.client.joinInfo()!!, a.deviceId)
         d.client.cancelJoin()
@@ -679,7 +679,7 @@ class ConnectSimulationTest {
     @Test
     fun deviceWhoseStorageWasResetCanJoinAgainWithoutANewAdd() {
         setUp()
-        // B の保存を作り直した（同じ鍵のまま、家の記録だけ無い）
+        // B の保存を作り直した（同じ鍵のまま、グループの記録だけ無い）
         b.disconnect()
         b.restart(xyz.mooma0750.wave.handoff.v2.ClientPersisted())
         // 加入の手順をやり直す: A は B が既にいるので add を送らない、B は A の頭の鎖に自分がいれば受け入れる
@@ -791,7 +791,7 @@ class ConnectSimulationTest {
         a.startPlaying("queue-A")
         relay.run()
         b.accountTag = "tag-account-2"
-        // 別のアカウントのタグでは送れない（家の再生のタグと違う）
+        // 別のアカウントのタグでは送れない（グループの再生のタグと違う）
         assertFalse(b.client.sendControl(xyz.mooma0750.wave.handoff.v2.ControlAction.Pause))
         b.accountTag = "tag-account-1"
         // 中継が同じ命令をもう一度流しても、1回しか従わない

@@ -44,7 +44,7 @@ import java.util.concurrent.Executors
 import kotlin.time.TimeSource
 
 /**
- * wave-api の中身（ADR-0015）。家の端末の1つ（player）として中継につながり、家の再生を読み、遠隔操作を送る。音は出さず、再生を引き取らない。
+ * wave-api の中身（ADR-0015）。グループの端末の1つ（player）として中継につながり、グループの再生を読み、遠隔操作を送る。音は出さず、再生を引き取らない。
  * ConnectClient は1本のスレッド（engine）だけで触る。ログに認証情報・曲の中身・端末 ID を出さない。
  */
 class ApiHub(
@@ -69,7 +69,7 @@ class ApiHub(
 
     private lateinit var client: ConnectClient
 
-    /** 自分で計算したアカウントタグ（家の ID とログインに結び付ける）。無ければ鳴っている端末のカーソルのものを借りる。 */
+    /** 自分で計算したアカウントタグ（グループの ID とログインに結び付ける）。無ければ鳴っている端末のカーソルのものを借りる。 */
     private var ownTag: Pair<String, String>? = null
 
     @Serializable
@@ -84,7 +84,7 @@ class ApiHub(
 
     private val mutableChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    /** 家の再生の表示が変わったかもしれない（SSE が playback を流し直す）。 */
+    /** グループの再生の表示が変わったかもしれない（SSE が playback を流し直す）。 */
     val changes: SharedFlow<Unit> = mutableChanges
 
     sealed interface PairState {
@@ -94,7 +94,7 @@ class ApiHub(
             val step: String,
         ) : PairState
 
-        /** 家の端末でこの6桁を入れてもらう。入れたら家に加えてもらえるので、こちらは加入を待つ。 */
+        /** グループの端末でこの6桁を入れてもらう。入れたらグループに加えてもらえるので、こちらは加入を待つ。 */
         data class ShowCode(
             val code: String,
             val peerName: String,
@@ -148,11 +148,11 @@ class ApiHub(
 
     private var handOffWait: HandOffWait? = null
 
-    /** wave-api 以外で最後に家の再生を書いた端末（wave-api が書き手のままになったときの行き先）。engine の上で触る。 */
+    /** wave-api 以外で最後にグループの再生を書いた端末（wave-api が書き手のままになったときの行き先）。engine の上で触る。 */
     private var lastOtherWriter: String? = null
 
     /**
-     * 引き取りが失敗した（行き先の端末が鳴っている最中に、こちらが再生を引き受けた直後など）ままだと、家の再生が wave-api に残って
+     * 引き取りが失敗した（行き先の端末が鳴っている最中に、こちらが再生を引き受けた直後など）ままだと、グループの再生が wave-api に残って
      * どの端末でも鳴らない。数秒たっても書き手が自分なら、同じ端末に引き取りを頼み直す。
      */
     private fun retryHandOff() {
@@ -198,7 +198,7 @@ class ApiHub(
 
     private val effects =
         object : ConnectClient.Effects {
-            // 音を出さないので、止めるものも取り込むものも無い（家の再生を引き取らない）
+            // 音を出さないので、止めるものも取り込むものも無い（グループの再生を引き取らない）
             override fun pause(): ConnectClient.LocalCursor? = null
 
             override fun adopt(
@@ -255,7 +255,7 @@ class ApiHub(
             }
         }
 
-    /** ログインの確かめたアカウントから、家ごとのアカウントタグを作る（Android の AccountTag と同じ）。 */
+    /** ログインの確かめたアカウントから、グループごとのアカウントタグを作る（Android の AccountTag と同じ）。 */
     private suspend fun refreshTag() {
         val household = onEngine { if (::client.isInitialized) client.householdId else null } ?: return
         val account = session.verifiedAccount() ?: return
@@ -280,7 +280,7 @@ class ApiHub(
     }
 
     /**
-     * 家のほかの端末に名前と種類（api）を知らせる。新しくつながった端末がいれば送り直す。
+     * グループのほかの端末に名前と種類（api）を知らせる。新しくつながった端末がいれば送り直す。
      * 切れた端末は送った先から外す（アプリを入れ直してつなぎ直した端末は、前の版が知らなかった種類を捨てていることがある）。
      */
     private fun sendProfile(force: Boolean) {
@@ -290,7 +290,7 @@ class ApiHub(
         if (client.sendProfile(NAME, KIND)) profileSentTo = online
     }
 
-    /** 家の一覧から自分が外された: 家の記録とログインを消す（身元の鍵とトークンは残す。加え直せる）。 */
+    /** グループの一覧から自分が外された: グループの記録とログインを消す（身元の鍵とトークンは残す。加え直せる）。 */
     private fun checkRemoved() {
         val chain = client.verifiedChain() ?: return
         if (keys.deviceId !in chain.members && wasMember) wipe("not_in_chain")
@@ -310,7 +310,7 @@ class ApiHub(
 
     // --- 加入（ADR-0015。B の側。Android の PairingV2Controller.runAccept と同じ手順） ---
 
-    /** 家の端末が出した QR の文字で加わる。6桁を返す（家の端末に入れてもらう）。その後は加入を待つ。 */
+    /** グループの端末が出した QR の文字で加わる。6桁を返す（グループの端末に入れてもらう）。その後は加入を待つ。 */
     suspend fun pair(offerText: String): PairState {
         if (onEngine { client.householdId != null }) return PairState.Failed("already_joined").also { pairState = it }
         val offer = Pairing.decodeOffer(offerText.trim()) ?: return PairState.Failed("not_wave_pair").also { pairState = it }
@@ -462,8 +462,8 @@ class ApiHub(
     }
 
     /**
-     * キューを家に置き、行き先の端末に引き取ってもらう（ほかの端末で鳴っている間に曲を選んだときと同じ、ConnectClient.playOn）。
-     * 行き先は requested、無ければ家の最後の再生を書いた端末（どちらも中継につながっているとき）。
+     * キューをグループに置き、行き先の端末に引き取ってもらう（ほかの端末で鳴っている間に曲を選んだときと同じ、ConnectClient.playOn）。
+     * 行き先は requested、無ければグループの最後の再生を書いた端末（どちらも中継につながっているとき）。
      */
     suspend fun play(
         snapshot: HandoffSnapshot,
@@ -476,7 +476,7 @@ class ApiHub(
             if (writer != null && writer != keys.deviceId) lastOtherWriter = writer
             val target = Views.target(requested, keys.deviceId, players, client.onlineDevices(), writer.takeUnless { it == keys.deviceId } ?: lastOtherWriter) ?: return@onEngine PlayResult.NoDevice
             val encoded = HandoffCodec.encode(snapshot)
-            // 作ったキューが受け手の検査を通るか確かめる（通らないキューを置くと、どの端末も引き取れず家の再生が wave-api に残る）
+            // 作ったキューが受け手の検査を通るか確かめる（通らないキューを置くと、どの端末も引き取れずグループの再生が wave-api に残る）
             (HandoffCodec.decode(encoded, snapshot.handoffId) as? xyz.mooma0750.wave.handoff.HandoffDecodeResult.Rejected)?.let {
                 log("queue rejected reason=${it.reason}")
                 return@onEngine PlayResult.NotSent
@@ -525,7 +525,7 @@ class ApiHub(
     }
 }
 
-/** 家ごとのアカウントタグ（D-3、Android の AccountTag と同じ）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url（詰め物なし）で。値はログに出さない。 */
+/** グループごとのアカウントタグ（D-3、Android の AccountTag と同じ）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url（詰め物なし）で。値はログに出さない。 */
 internal object AccountTag {
     const val LABEL = "wave-v2-account-tag"
 

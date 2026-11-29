@@ -3,7 +3,7 @@ using Wave.Core.Connect;
 namespace Wave.Core.Tests.Connect;
 
 /// <summary>
-/// 端末なしの多端末テストの中継（relay の HouseholdStore・HouseholdRouter を最小に写したもの。家は1つ、メモリだけ）。
+/// 端末なしの多端末テストの中継（relay の HouseholdStore・HouseholdRouter を最小に写したもの。グループは1つ、メモリだけ）。
 /// 届けるのは Run() のときだけ（決まった順）。送受信はどちらも JSON の文字列を通す（ワイヤの形も確かめる）。
 /// </summary>
 internal sealed class FakeRelay(Func<long> nowMs)
@@ -262,7 +262,7 @@ internal sealed class FakeRelay(Func<long> nowMs)
 
     private LibraryState? LibraryOf() => library is null ? null : new LibraryState { Version = library.Version, Doc = library.Doc, StoreId = StoreId };
 
-    /// <summary>中継の HouseholdStore.putLibrary と同じ: 家のどの端末も書ける（再生中でなくてよい）。版の CAS。</summary>
+    /// <summary>中継の HouseholdStore.putLibrary と同じ: グループのどの端末も書ける（再生中でなくてよい）。版の CAS。</summary>
     private void OnLibraryPut(string sender, RelayV2.LibraryPut put)
     {
         var current = chain;
@@ -330,7 +330,7 @@ internal sealed class FakeRelay(Func<long> nowMs)
         }
         if (dropped is not null) Broadcast(new RelayV2.PendingExpired { ClaimId = dropped });
         Broadcast(changed);
-        // yield は家の全端末に配る（各端末は宛先で判断する）
+        // yield はグループの全端末に配る（各端末は宛先で判断する）
         Broadcast(new RelayV2.YieldDelivery { ClaimId = claimId, YieldDoc = yieldDoc }, except: sender);
     }
 

@@ -28,7 +28,7 @@ public enum ChainType: String, Sendable {
     }
 }
 
-/// 家に加わる端末の鍵。kxSignature は、その端末の身元鍵での `wave-v2-kx`（deviceId・kxPub・role）の署名。
+/// グループに加わる端末の鍵。kxSignature は、その端末の身元鍵での `wave-v2-kx`（deviceId・kxPub・role）の署名。
 public struct MemberKeys: Equatable, Sendable, ConnectCodable {
     public var deviceId: String
 
@@ -112,7 +112,7 @@ public struct ChainRecord: Equatable, Sendable, ConnectCodable {
 
 public enum DocKind: String, Sendable {
     case cursor, queue, command, profile
-    /// ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。家のどの端末も書ける。
+    /// ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。グループのどの端末も書ける。
     case library
 
     public var kotlinName: String {
@@ -323,7 +323,7 @@ public enum CommandBody: Equatable, Sendable, ConnectCodable {
     case profile(Profile)
     case loginGrant(LoginGrant)
 
-    /// ログインを渡す（ADR-0015、Android 版の CommandBody.LoginGrant と同じ）: 家の端末から wave-api（種類 api の端末）へ、本人が押したときだけ。
+    /// ログインを渡す（ADR-0015、Android 版の CommandBody.LoginGrant と同じ）: グループの端末から wave-api（種類 api の端末）へ、本人が押したときだけ。
     /// 宛先の端末の受け取りの鍵にだけ包む。値は WebView のログインで取った生の値。
     public struct LoginGrant: Equatable, Sendable, CustomStringConvertible {
         public var commandId: String
@@ -475,7 +475,7 @@ public enum CommandBody: Equatable, Sendable, ConnectCodable {
         }
     }
 
-    /// 端末の表示名を家のほかの端末に知らせる（名前は鎖に入れないので、加入した2台以外にも伝える）。
+    /// 端末の表示名をグループのほかの端末に知らせる（名前は鎖に入れないので、加入した2台以外にも伝える）。
     public struct Profile: Equatable, Sendable {
         public var from: String
         public var name: String
@@ -592,7 +592,7 @@ public struct ProfileBody: Equatable, Sendable, ConnectCodable {
     public static func fromJSON(_ json: JSON) throws -> ProfileBody { ProfileBody(name: try FieldReader(json).string("name")) }
 }
 
-/// 家ごとのアカウントタグ（D-3、Android 版の AccountTag と同じ）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url で。値はログに出さない。
+/// グループごとのアカウントタグ（D-3、Android 版の AccountTag と同じ）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url で。値はログに出さない。
 public enum AccountTag {
     public static let label = "wave-v2-account-tag"
 

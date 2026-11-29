@@ -26,7 +26,7 @@ public enum ChainType
     [JsonStringEnumMemberName("remove")] Remove,
 }
 
-/// <summary>家に加わる端末の鍵。KxSignature は、その端末の身元鍵での <c>wave-v2-kx</c>（deviceId・kxPub・role）の署名。</summary>
+/// <summary>グループに加わる端末の鍵。KxSignature は、その端末の身元鍵での <c>wave-v2-kx</c>（deviceId・kxPub・role）の署名。</summary>
 public sealed record MemberKeys
 {
     public required string DeviceId { get; init; }
@@ -67,7 +67,7 @@ public enum DocKind
     [JsonStringEnumMemberName("command")] Command,
     [JsonStringEnumMemberName("profile")] Profile,
 
-    /// <summary>ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。家のどの端末も書ける。</summary>
+    /// <summary>ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。グループのどの端末も書ける。</summary>
     [JsonStringEnumMemberName("library")] Library,
 }
 
@@ -253,7 +253,7 @@ public abstract record CommandBody
     }
 
     /// <summary>
-    /// ログインを渡す（ADR-0015、Android の CommandBody.LoginGrant と同じ）: 家の端末から wave-api（種類 api の端末）へ、本人が押したときだけ。
+    /// ログインを渡す（ADR-0015、Android の CommandBody.LoginGrant と同じ）: グループの端末から wave-api（種類 api の端末）へ、本人が押したときだけ。
     /// 宛先の端末の受け取りの鍵にだけ包む。値は WebView のログインで取った生の値。
     /// </summary>
     public sealed record LoginGrant : CommandBody
@@ -269,7 +269,7 @@ public abstract record CommandBody
         public override string ToString() => $"LoginGrant {{ CommandId = {CommandId}, From = {From}, To = {To} }}";
     }
 
-    /// <summary>端末の表示名を家のほかの端末に知らせる（名前は鎖に入れないので、加入した2台以外にも伝える）。</summary>
+    /// <summary>端末の表示名をグループのほかの端末に知らせる（名前は鎖に入れないので、加入した2台以外にも伝える）。</summary>
     public sealed record Profile : CommandBody
     {
         public required string From { get; init; }
@@ -433,7 +433,7 @@ public static class ConnectJson
     public static byte[] EncodeToUtf8<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, Options);
 }
 
-/// <summary>家ごとのアカウントタグ（D-3、Android 版の AccountTag と同じ）: <c>SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)</c> を base64url で。値はログに出さない。</summary>
+/// <summary>グループごとのアカウントタグ（D-3、Android 版の AccountTag と同じ）: <c>SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)</c> を base64url で。値はログに出さない。</summary>
 public static class AccountTag
 {
     public const string Label = "wave-v2-account-tag";

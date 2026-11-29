@@ -18,7 +18,7 @@ public class ConnectSimulationTests
         b = new SimDevice("B", () => relay, () => now);
     }
 
-    /// <summary>A が家を作り、B がペアリング（拡張で鍵の記述と床を渡す）で加わる。</summary>
+    /// <summary>A がグループを作り、B がペアリング（拡張で鍵の記述と床を渡す）で加わる。</summary>
     private void SetUp()
     {
         a.Client.BeginCreateHousehold();
@@ -34,7 +34,7 @@ public class ConnectSimulationTests
         var confirm = responder.OnHello(initiator.Hello()).GetOrThrow();
         var confirmed = initiator.OnConfirm(confirm).GetOrThrow();
         var onA = responder.OnCodeEntered(confirmed.Code).GetOrThrow();
-        // A: B を家に加える
+        // A: B をグループに加える
         var memberKeys = ConnectJson.Decode<MemberKeys>(onA.PeerExtension!)!;
         Assert.True(relay.FromClient(a.DeviceId, new RelayV2.ChainAppend { Record = MemberChain.Add(a.Keys, a.Client.VerifiedChain()!, memberKeys) }));
         relay.Run();
@@ -180,7 +180,7 @@ public class ConnectSimulationTests
     public void DeviceThatWasNotExpectingAHouseholdRejectsIt()
     {
         SetUp();
-        // 加入も家を作るのも待っていない端末は、中継が見せた家を信じない
+        // 加入もグループを作るのも待っていない端末は、中継が見せたグループを信じない
         var stranger = new SimDevice("C", () => relay, () => now);
         stranger.Connect();
         relay.Run();

@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 class ConnectV2LogicTest {
     @Test
     fun accountTagIsFixed() {
-        // 形が変わると、家の他の端末と別アカウント扱いになる（引き取れない・止まらない）
+        // 形が変わると、グループの他の端末と別アカウント扱いになる（引き取れない・止まらない）
         assertEquals("Jek8hmMpqENRCGyp2wiF_FeBPnCBwrz92URWrqWmK8A", AccountTag.of("house-1", "account-1"))
         assertTrue(AccountTag.of("house-1", "account-1") != AccountTag.of("house-2", "account-1"))
     }

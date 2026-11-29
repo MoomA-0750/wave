@@ -362,7 +362,7 @@ wave の画面の文言（英語・日本語）を、全部のプラットフォ
 | 中継につながらない（端末の連携の状態） | Couldn't connect | つながりませんでした | 揺れなし<br>※ 通信の失敗の「通信できませんでした」とは分けている |
 | 渡す（ボタン） | Give | 渡す | 揺れなし |
 | ログインを渡せない | Couldn't give your login | ログインを渡せませんでした | 揺れなし |
-| 連携のまとまり | (device) group | 連携 | —<br>※ Android の旧い household / 家 も、ほかと同じ group / 連携 にそろえた |
+| 連携のまとまり | (device) group | 連携 | —<br>※ Android の旧い household / グループ も、ほかと同じ group / 連携 にそろえた |
 | 再生中の端末 | Active device | 再生中の端末 | 揺れなし |
 | 現在の端末（端末を選ぶ欄） | Current device | 現在の端末 | 揺れなし |
 | ほかの端末を選択 | Select another device | ほかの端末を選択 | 揺れなし |

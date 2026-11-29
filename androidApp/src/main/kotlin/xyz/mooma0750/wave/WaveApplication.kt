@@ -487,7 +487,7 @@ class AppContainer(
         }
 
     init {
-        // RSS の登録と聴いたところを、家の端末の間で合わせる（ADR-0013）
+        // RSS の登録と聴いたところを、グループの端末の間で合わせる（ADR-0013）
         connectV2?.let { manager ->
             appScope.launch { manager.libraryUpdates.collect { feedLibrary.apply(it) } }
             appScope.launch {

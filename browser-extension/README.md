@@ -29,7 +29,7 @@ JAVA_HOME=<JDK 21> ./gradlew :relay:installDist :api:installDist
 ### ブラウザでの通しの確かめ（`npm run test:browser`）
 
 `test/browser/run.ts` が、手元に中継（relay/）・wave-api（api/）・JS のスマホ役を立て、試験用に組んだ拡張（背景を `test/browser/test-background.ts` にしたもの。台本の受け口 127.0.0.1 から指示を受ける）を入れたブラウザで本物の music.youtube.com を開き、
-加入 → wave-api の端末の一覧 → wave-api からタブへ移す（広告の後にキューと位置が当たって鳴る）→ 一時停止・再生・シーク・音量・シャッフルの入り切り・次へ → タブで次へ（wave-api に映る）→ スマホ役から次に再生・「次に流れる曲」の消去 → スマホ役へ移す（タブは止まる）→ タブで再生を押す（家の再生がタブに戻る）、を通しで確かめる。
+加入 → wave-api の端末の一覧 → wave-api からタブへ移す（広告の後にキューと位置が当たって鳴る）→ 一時停止・再生・シーク・音量・シャッフルの入り切り・次へ → タブで次へ（wave-api に映る）→ スマホ役から次に再生・「次に流れる曲」の消去 → スマホ役へ移す（タブは止まる）→ タブで再生を押す（グループの再生がタブに戻る）、を通しで確かめる。
 ログインはしない（匿名。広告が入る）。本人の家の中継・端末にはつながない。結果は `test/browser/out/<ブラウザ>.json`。
 
 - YouTube Music は自動操作の印があると 30 秒ほどで読み込みを止めるので、WebDriver・CDP を使わない。Chromium は `--load-extension` でそのまま起動し、Firefox は web-ext（RDP）で入れる。先に `src/page/harness` で `npm i`（web-ext）をしておく
@@ -44,8 +44,8 @@ JAVA_HOME=<JDK 21> ./gradlew :relay:installDist :api:installDist
 
 1. music.youtube.com を開いておく（ログインしていればそのアカウントで加わる）
 2. ツールバーの wave を押し、「中継の宛先」に `wss://<中継のホスト>:<ポート>` を入れて保存する。署名に入れるホスト名は、中継の `WAVE_RELAY_HOST` と同じ値（空なら宛先のホストとポート）。宛先はリポジトリに書かない。Firefox は ws:// を wss:// に上げるので、wss:// にする
-3. 家の端末（スマホ・PC）の「端末の連携」で「端末を追加」を押し、出た文字（`wave-pair:…`）を貼って「加わる」
-4. 拡張に出た6桁を、家の端末に入れる。家の端末が加えると、拡張は家に入る
+3. グループの端末（スマホ・PC）の「端末の連携」で「端末を追加」を押し、出た文字（`wave-pair:…`）を貼って「加わる」
+4. 拡張に出た6桁を、グループの端末に入れる。グループの端末が加えると、拡張はグループに入る
 5. music.youtube.com を開いておくと、ほかの端末の一覧に「YouTube Music (Chrome)」などが PC として出て、「ここで再生」の行き先になる
 
 ## Port の取り決め（ページの側へ）
@@ -64,9 +64,9 @@ Port が切れたら（背景が止まった・拡張を入れ直した）つな
 | `ping` | | 20 秒ごと（`pong` が返る） |
 | `account` | `dataSyncId: string \| null` | ytcfg の `DATASYNC_ID`（そのまま。`\|\|` の後ろは背景が捨てる）。ログインしていなければ null。変わるたびに |
 | `state` | `state: PageState` | 曲・再生/一時停止・シーク・キュー・音量・シャッフル・繰り返しが変わったとき（定期的に送ってもよい。位置だけの小さな変化は背景が間引く） |
-| `user_started` | | 本人がページで再生を始めた（曲を選んだ・再生を押した）。先に `state` を送る。`ok` は家の再生にしたか |
+| `user_started` | | 本人がページで再生を始めた（曲を選んだ・再生を押した）。先に `state` を送る。`ok` はグループの再生にしたか |
 | `ended` | | キューが無くなった |
-| `transfer_to` | `deviceId` | 家の端末へ再生を移す |
+| `transfer_to` | `deviceId` | グループの端末へ再生を移す |
 | `take_over` | | ほかの端末で鳴っている再生を、このタブへ引き取る（「ここで再生」） |
 | `remote_control` | `action: play\|pause\|next\|previous\|seek`, `positionMs?` | ほかの端末で鳴っている間の遠隔操作 |
 | `remote_volume` / `remote_shuffle` / `remote_repeat` | `volumePercent` / `on` / `mode` | 同上 |
@@ -97,11 +97,11 @@ PageTrack = { videoId, title, artists?: {name, browseId?}[], album?: {name, brow
 
 `{ type: "event", event }` で届く。`event.type` は:
 
-- `status` … `ConnectStatus`（中継・家に入っているか・このタブが家の再生を書いているか・加入の様子）
-- `devices` … `DeviceView[]`（家の端末。`playable` が「ここで再生」の行き先）
+- `status` … `ConnectStatus`（中継・グループに入っているか・このタブがグループの再生を書いているか・加入の様子）
+- `devices` … `DeviceView[]`（グループの端末。`playable` が「ここで再生」の行き先）
 - `remote` … `RemoteView | null`（ほかの端末で鳴っている再生。曲・キュー・位置・音量・シャッフル。`accountMatches` が false なら別のアカウントで、操作できない）
 - `notice` … 本人に知らせる文（`code`・`text`）
-- `command` … `PageCommand`。このタブが家の再生を書いている間に、ほかの端末から届いた操作。**今のタブ（最後に `user_started` か `take_over` を送ったタブ）にだけ**届く
+- `command` … `PageCommand`。このタブがグループの再生を書いている間に、ほかの端末から届いた操作。**今のタブ（最後に `user_started` か `take_over` を送ったタブ）にだけ**届く
 
 | command.kind | 中身 | ページがすること |
 |---|---|---|
@@ -140,9 +140,9 @@ PageTrack = { videoId, title, artists?: {name, browseId?}[], album?: {name, brow
 
 ## 決めたこと（下書き）
 
-- 家には player として加わり、ほかの端末へは種類 `pc`・名前「YouTube Music (Chrome)」などとして知らせる（`profile` の命令）。ほかの端末は `pc`・`phone`・`api` しか知らないので、新しい種類（`browser` など）を使うと捨てられ、Mac などでは「wave API」のまま「ここで再生」の行き先に出ない
+- グループには player として加わり、ほかの端末へは種類 `pc`・名前「YouTube Music (Chrome)」などとして知らせる（`profile` の命令）。ほかの端末は `pc`・`phone`・`api` しか知らないので、新しい種類（`browser` など）を使うと捨てられ、Mac などでは「wave API」のまま「ここで再生」の行き先に出ない
 - 加入は、ページがログインの有無を知らせてから（タブが無い・読み込み中なら「先に music.youtube.com を開いて」と出す）。ログインしていればそのアカウントで照合し（ほかの端末で wave API 扱いにならない）、ログインしていないときだけ `wave-accountless-v1`（wave-api と同じ、ADR-0015）で照合する
-- アカウントタグ（L-11）: ページの `DATASYNC_ID` から `AccountTag.of(householdId, DATASYNC_ID の "||" の前)` で計算する。ログインしていない（匿名の YouTube Music）・まだ知らせていない間は、家の最後の再生のタグを借りる（wave-api と同じ。匿名の YouTube Music は別のアカウントではなく、家のスピーカーとして鳴らす）
+- アカウントタグ（L-11）: ページの `DATASYNC_ID` から `AccountTag.of(householdId, DATASYNC_ID の "||" の前)` で計算する。ログインしていない（匿名の YouTube Music）・まだ知らせていない間は、グループの最後の再生のタグを借りる（wave-api と同じ。匿名の YouTube Music は別のアカウントではなく、グループのスピーカーとして鳴らす）
 - 音量: PC と同じく、カーソルに YouTube Music の音量（0〜100）を載せ、遠隔の音量に従う（SPEC の「音量」の節の PC の扱い）
 - シャッフル: YouTube Music のシャッフルは使わない（サーバーがキューを作り直し、足した曲が消える）。wave の決まり（Kotlin の `QueueSession.toggleShuffle`）どおり、背景が今の曲より後ろの並びを決めて（自分で足した曲は先頭にそのまま、残りを並べ替え、入れる前の並びを覚える。切ると覚えた並びに戻し、シャッフル中に足した曲は後ろに付く）`queue_order` で送る。カーソルには必ず `shuffle` を載せる（遠隔のシャッフル・繰り返しに従う端末として見える）
 - キューの ID: 同じ曲には前の並びの ID を順に当て、並びから消えた曲も 60 秒は覚えておく（遠隔で足した曲・動かしている途中の知らせで ID と由来を失わない）

@@ -19,7 +19,7 @@ final class ConnectSimulationTests: XCTestCase {
 
     private func joined(_ device: SimDevice) -> Bool { device.events.contains(.joined) }
 
-    /// A が家を作り、B がペアリング（拡張で鍵の記述と床を渡す）で加わる。
+    /// A がグループを作り、B がペアリング（拡張で鍵の記述と床を渡す）で加わる。
     private func setUpHousehold() throws {
         a.client.beginCreateHousehold()
         a.connect()
@@ -38,7 +38,7 @@ final class ConnectSimulationTests: XCTestCase {
         let confirm = try responder.onHello(try initiator.hello()).get()
         let confirmed = try initiator.onConfirm(confirm).get()
         let onA = try responder.onCodeEntered(confirmed.code).get()
-        // A: B を家に加える
+        // A: B をグループに加える
         let memberKeys = try XCTUnwrap(ConnectJSON.decode(MemberKeys.self, from: try XCTUnwrap(onA.peerExtension)))
         XCTAssertTrue(
             relay.fromClient(
@@ -190,7 +190,7 @@ final class ConnectSimulationTests: XCTestCase {
 
     func testDeviceThatWasNotExpectingAHouseholdRejectsIt() throws {
         try setUpHousehold()
-        // 加入も家を作るのも待っていない端末は、中継が見せた家を信じない
+        // 加入もグループを作るのも待っていない端末は、中継が見せたグループを信じない
         let stranger = SimDevice("C", relay: { [unowned self] in self.relay }, clock: { [unowned self] in self.now })
         stranger.connect()
         try relay.run()

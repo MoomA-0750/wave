@@ -82,7 +82,7 @@ enum DevicesText {
         }
     }
 
-    /// 家から端末を外し、結果を知らせる。
+    /// グループから端末を外し、結果を知らせる。
     static func remove(_ member: MemberView) {
         Task {
             let removed = await AppServices.connect.removeMember(member.deviceId)

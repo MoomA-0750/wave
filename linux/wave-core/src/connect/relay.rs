@@ -164,7 +164,7 @@ pub enum RelayMessage {
         expect_version: i64,
         doc: SealedDoc,
     },
-    /// 遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、家のほかの端末に配る。保存しない。
+    /// 遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、グループのほかの端末に配る。保存しない。
     Control {
         doc: SealedDoc,
     },

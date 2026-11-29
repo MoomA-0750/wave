@@ -258,7 +258,7 @@ enum DebugCommands {
         case "playlists":
             AppPaths.log("debug playlists " + AppServices.library.editable.map(\.title).joined(separator: " | "))
         case "connect-accept":
-            // 家の端末が出した文字列（wave-pair:…）で加わる（「はじめる」に貼って「加わる」を押したのと同じ）
+            // グループの端末が出した文字列（wave-pair:…）で加わる（「はじめる」に貼って「加わる」を押したのと同じ）
             AppServices.connect.accept(arg)
         case "connect-offer":
             // 「端末を追加」を押したのと同じ。出た文字列（wave-pair:…）は加える端末へ渡すため、データの場所の debug-offer.txt に書く（2分で無効）
@@ -274,7 +274,7 @@ enum DebugCommands {
             // デバイスの一覧で、名前の一致する端末を選んだのと同じ
             if let m = AppServices.connect.members.first(where: { $0.label == arg }) { AppServices.connect.playOnDevice(m.deviceId) }
         case "connect-kind":
-            // 「connect-kind <名前> <種類>」: 家の端末の種類を仮に替える（wave API の行の見え方を確かめる。戻すときは元の種類を入れる）
+            // 「connect-kind <名前> <種類>」: グループの端末の種類を仮に替える（wave API の行の見え方を確かめる。戻すときは元の種類を入れる）
             let parts = arg.split(separator: " ").map(String.init)
             if parts.count >= 2, let m = AppServices.connect.members.first(where: { $0.label == parts.dropLast().joined(separator: " ") }) {
                 AppServices.connect.debugSetKind(m.deviceId, parts.last!)

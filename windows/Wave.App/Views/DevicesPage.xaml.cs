@@ -8,7 +8,7 @@ using Wave.App.Services.Connect;
 
 namespace Wave.App.Views;
 
-/// <summary>端末の連携: 家の作成・加入（QR と6桁）・家の端末の一覧・ほかの端末の再生の引き継ぎ。</summary>
+/// <summary>端末の連携: グループの作成・加入（QR と6桁）・グループの端末の一覧・ほかの端末の再生の引き継ぎ。</summary>
 public sealed partial class DevicesPage : Page
 {
     private static ConnectService Devices => AppServices.Connect;

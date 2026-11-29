@@ -28,7 +28,7 @@ public abstract record DocOpen
 }
 
 /// <summary>
-/// SealedDoc（D-1）: 本文を書き込みごとの内容鍵（AES-256-GCM）で暗号化し、内容鍵を家の端末ごとに HPKE で包み、全体に書き手が署名する（Android 版と同じ）。
+/// SealedDoc（D-1）: 本文を書き込みごとの内容鍵（AES-256-GCM）で暗号化し、内容鍵をグループの端末ごとに HPKE で包み、全体に書き手が署名する（Android 版と同じ）。
 /// </summary>
 public static class DocSealer
 {
@@ -38,7 +38,7 @@ public static class DocSealer
     public const int MaxPlaintext = 1024 * 1024;
 
     /// <summary>宛先は、書き手が検証した一覧の今の全端末。</summary>
-    /// <param name="only">包む宛先を家の一部の端末に絞る（ログインを渡す命令、ADR-0015）。null なら家の全端末</param>
+    /// <param name="only">包む宛先をグループの一部の端末に絞る（ログインを渡す命令、ADR-0015）。null ならグループの全端末</param>
     public static SealedDoc Seal(IDeviceSigner signer, VerifiedChain chain, DocKind kind, long version, string? prevHash, long issuedAtEpochMs, byte[] plaintext,
         IReadOnlySet<string>? only = null)
     {

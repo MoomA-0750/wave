@@ -64,7 +64,7 @@ public class InteropTests
             var doc = Decode<SealedDoc>(entry!["doc"]!);
             Assert.Equal(Str(entry, "hash"), DocSealer.Hash(doc));
             Assert.Equal(entry["doc"]!.ToJsonString(), ConnectJson.Encode(doc));
-            // 開ける端末（無ければ家の全端末）。宛先を絞った doc は、ほかの端末では開けない
+            // 開ける端末（無ければグループの全端末）。宛先を絞った doc は、ほかの端末では開けない
             var openers = entry["openers"]?.AsArray().Select(n => n!.GetValue<string>()).ToHashSet() ?? ["a", "b", "pc"];
             foreach (var (name, device) in devices)
             {
@@ -105,7 +105,7 @@ public class InteropTests
                     Assert.Equal([devices["b"].DeviceId], doc.Recipients.Select(r => r.DeviceId));
                     break;
                 case "library":
-                    // 操作だけの端末（PC）が書いたライブラリ（ADR-0013）を、家のどの端末も開ける。書き直すと同じバイト
+                    // 操作だけの端末（PC）が書いたライブラリ（ADR-0013）を、グループのどの端末も開ける。書き直すと同じバイト
                     Assert.Equal(DocKind.Library, doc.Header.Kind);
                     var library = ConnectJson.Decode<LibraryBody>(plaintext)!;
                     Assert.True(SampleLibrary().SameAs(library));
@@ -306,7 +306,7 @@ public class InteropTests
                 ["plaintext"] = plaintext,
                 ["hash"] = DocSealer.Hash(doc),
             };
-            // 開ける端末（無ければ家の全端末）
+            // 開ける端末（無ければグループの全端末）
             if (openers is not null) entry["openers"] = new JsonArray(openers.Select(o => (JsonNode)o).ToArray());
             return entry;
         }

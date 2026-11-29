@@ -419,7 +419,7 @@ public sealed class LocalApiServer : IDisposable
     private bool watching;
 
     /// <summary>
-    /// 家の再生が変わるたびに playback を、キューが変わるたびに queue を流す。つないだときは今の両方を流す。
+    /// グループの再生が変わるたびに playback を、キューが変わるたびに queue を流す。つないだときは今の両方を流す。
     /// 見張り（<see cref="WatchAsync"/>）は、つないでいる相手がいる間だけ1つ動く。
     /// </summary>
     private async Task EventsAsync(HttpListenerResponse response)

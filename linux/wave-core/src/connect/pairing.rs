@@ -71,7 +71,7 @@ struct HelloBody {
     sig_b: String,
     device_name: String,
     account_hmac: String,
-    /// Connect v2: B の家の鍵の記述（MemberKeys の JSON）。sigB の対象に入る。
+    /// Connect v2: B のグループの鍵の記述（MemberKeys の JSON）。sigB の対象に入る。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     extension: Option<String>,
 }
@@ -83,7 +83,7 @@ struct ConfirmBody {
     sig_a: String,
     device_name: String,
     account_hmac: String,
-    /// Connect v2: 家の ID・一覧の頭・storeId・版の床（秘密を入れない）。sigA の対象に入る。
+    /// Connect v2: グループの ID・一覧の頭・storeId・版の床（秘密を入れない）。sigA の対象に入る。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     extension: Option<String>,
 }
@@ -387,7 +387,7 @@ impl std::fmt::Debug for Initiator {
 
 impl Initiator {
     /// - `offer`: decode_offer を通したもの（通していなければ Err(Malformed)）
-    /// - `hello_extension`: Connect v2: Hello に入れる拡張（B の家の鍵の記述、MemberKeys の JSON）
+    /// - `hello_extension`: Connect v2: Hello に入れる拡張（B のグループの鍵の記述、MemberKeys の JSON）
     pub fn new(
         offer: &Offer,
         identity: Arc<dyn DeviceSigner + Send + Sync>,

@@ -146,14 +146,14 @@ try {
 
   // --- 加入 ---
   await instruct({ type: "configure", relayUrl: relay.url });
-  await waitFor("中継に届く（まだ家の外）", () => report!.status.relay === "not_member", 30_000);
+  await waitFor("中継に届く（まだグループの外）", () => report!.status.relay === "not_member", 30_000);
   const offer = await phone.offer("account-1");
   const accepted = offer.accept(async () =>
     waitFor("6桁", () => (report!.status.pairing.state === "show_code" ? (report!.status.pairing as { code: string }).code : null), 60_000),
   );
   await instruct({ type: "join", offerText: offer.text });
   const a = await accepted;
-  await waitFor("家に入る", () => report!.status.joined && report!.status.relay === "connected", 60_000);
+  await waitFor("グループに入る", () => report!.status.joined && report!.status.relay === "connected", 60_000);
   record("加入（QR の文字と6桁）", true, { peerAccountless: a.peerAccountless, name: a.peerName });
 
   // wave-api も加える
@@ -167,7 +167,7 @@ try {
   });
   await api.post("/v1/admin/pair", { offer: apiOffer.text });
   await apiAccepted;
-  await waitFor("wave-api が家に入る", async () => (await api.get<{ state: string }>("/v1/admin/pair")).state === "joined", 60_000);
+  await waitFor("wave-api がグループに入る", async () => (await api.get<{ state: string }>("/v1/admin/pair")).state === "joined", 60_000);
   const listed = await waitFor(
     "wave-api の端末の一覧に拡張",
     async () => (await api.get<{ id: string; name: string; kind: string | null }[]>("/v1/devices")).find((d) => d.id === report!.status.deviceId && d.kind === "pc"),
@@ -308,7 +308,7 @@ try {
   await waitFor("YouTube Music が止まる", () => report!.page && !report!.page.playing, 30_000);
   const adopted = phone.adopted[phone.adopted.length - 1]!;
   record("スマホ役へ移り、YouTube Music は止まる", true, { currentOnPhone: adopted.cursor.currentItemId === tracker.items.find((i) => i.videoId === "Zi_XLOBDo_Y")?.itemId || "（ID は拡張が振り直し）" });
-  // --- タブで本人が再生を押すと、家の再生がタブに戻る（スマホ役は止まる） ---
+  // --- タブで本人が再生を押すと、グループの再生がタブに戻る（スマホ役は止まる） ---
   await new Promise((resolve) => setTimeout(resolve, 6_000));
   await phone.run(async () => {
     if (phone.local) await phone.client.setLocalCursor({ ...phone.local, playing: true });
@@ -317,7 +317,7 @@ try {
   await waitFor("タブが鳴る", () => report!.page?.playing, 30_000);
   await waitFor("拡張が書き手に戻る", () => report!.status.isWriter, 30_000);
   await waitFor("スマホ役が止まる（2回目）", () => !phone.client.isWriter, 30_000);
-  record("タブで再生を押す → 家の再生がタブに戻り、スマホ役は止まる", true, { userStarted: bgLog.some((l) => l.includes("user started claimed=true")) });
+  record("タブで再生を押す → グループの再生がタブに戻り、スマホ役は止まる", true, { userStarted: bgLog.some((l) => l.includes("user started claimed=true")) });
   ok = true;
 } catch (e) {
   record("例外", false, e instanceof Error ? e.message : String(e));

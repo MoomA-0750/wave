@@ -32,9 +32,9 @@ import xyz.mooma0750.wave.handoff.v2.ClientEvent
 import xyz.mooma0750.wave.handoff.v2.RelayV2
 
 /**
- * Connect v2 の加入（Phase 6b、D-3）。A（家の端末、QR を出して6桁を入力）と B（QR を読んで6桁を表示）。
+ * Connect v2 の加入（Phase 6b、D-3）。A（グループの端末、QR を出して6桁を入力）と B（QR を読んで6桁を表示）。
  * 状態と手順は Main、手順は1つの job、中継の参照は job の中で取って戻す。
- * A は6桁の一致の後に B を家に加え、B は A の Confirm の床で加入を待つ。
+ * A は6桁の一致の後に B をグループに加え、B は A の Confirm の床で加入を待つ。
  */
 class PairingV2Controller(
     private val identity: DeviceIdentity,
@@ -123,7 +123,7 @@ class PairingV2Controller(
             try {
                 awaitJoin().also { accepted = it == ClientEvent.Joined }
             } finally {
-                // 時間切れ・失敗・取り下げでは、エンジンの待ちも消す（後でつながったときに黙って家に入らない、再レビュー 低-L）
+                // 時間切れ・失敗・取り下げでは、エンジンの待ちも消す（後でつながったときに黙ってグループに入らない、再レビュー 低-L）
                 if (!accepted) manager.cancelJoin()
             }
         when {
@@ -148,7 +148,7 @@ class PairingV2Controller(
                 withTimeoutOrNull(JOIN_WAIT_MS) {
                     for (wait in JOIN_RETRY_MS) {
                         if (manager.inHousehold()) return@withTimeoutOrNull ClientEvent.Joined
-                        // 家に入ったので、つなぎ直して鎖を取る（認証は中継の鎖の今の端末で行う）
+                        // グループに入ったので、つなぎ直して鎖を取る（認証は中継の鎖の今の端末で行う）
                         manager.relay.holding {
                             val result =
                                 withTimeoutOrNull(wait) {

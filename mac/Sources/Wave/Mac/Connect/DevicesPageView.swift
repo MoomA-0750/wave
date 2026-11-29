@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import WaveCore
 
-/// 端末の連携: 家の作成・加入（QR と6桁）・家の端末の一覧・ほかの端末の再生の引き継ぎ（Windows の DevicesPage と同じ並び）。
+/// 端末の連携: グループの作成・加入（QR と6桁）・グループの端末の一覧・ほかの端末の再生の引き継ぎ（Windows の DevicesPage と同じ並び）。
 struct DevicesPageView: View {
     @State private var offerText = ""
     @State private var codeText = ""
@@ -30,7 +30,7 @@ struct DevicesPageView: View {
                     remoteCard(remote)
                 }
 
-                // 家に入っていない
+                // グループに入っていない
                 if info.loaded && !info.inHousehold && (pairing.kind == .idle || pairing.kind == .failed) {
                     joinPanel
                 }
@@ -40,7 +40,7 @@ struct DevicesPageView: View {
                     pairingPanel(pairing)
                 }
 
-                // 家の端末
+                // グループの端末
                 if info.inHousehold {
                     householdPanel
                 }
@@ -142,7 +142,7 @@ struct DevicesPageView: View {
         .card()
     }
 
-    // MARK: 家に入っていない
+    // MARK: グループに入っていない
 
     private var joinPanel: some View {
         VStack(alignment: .leading, spacing: Kasane.Space.s2) {
@@ -231,7 +231,7 @@ struct DevicesPageView: View {
         AppServices.toast.show(L.t("コピーしました", "Copied"))
     }
 
-    // MARK: 家の端末
+    // MARK: グループの端末
 
     private var householdPanel: some View {
         VStack(alignment: .leading, spacing: Kasane.Space.s2) {

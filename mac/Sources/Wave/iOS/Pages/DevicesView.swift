@@ -4,7 +4,7 @@ import UIKit
 import WaveCore
 
 /// 端末の連携（Android の ConnectScreen・ConnectV2Section、Mac の DevicesPageView と同じ並び）。
-/// 中継の状態の知らせ、ほかの端末の再生（「この iPhone で再生」で引き取る）、家に加わる（文字列を貼る）・新しく始める、
+/// 中継の状態の知らせ、ほかの端末の再生（「この iPhone で再生」で引き取る）、グループに加わる（文字列を貼る）・新しく始める、
 /// 加入の手順（QR と文字列・6桁の入力と表示）、連携している端末の一覧（左へ払って外す）、端末を追加。
 struct DevicesView: View {
     @State private var offerText = ""
@@ -34,7 +34,7 @@ struct DevicesView: View {
                 remoteSection(remote, info)
             }
 
-            // 家に入っていない
+            // グループに入っていない
             if info.configured && info.loaded && !info.inHousehold && !info.unreadable && (pairing.kind == .idle || pairing.kind == .failed) {
                 joinSection
             }
@@ -44,7 +44,7 @@ struct DevicesView: View {
                 pairingSection(pairing)
             }
 
-            // 家の端末
+            // グループの端末
             if info.inHousehold {
                 householdSection
             }
@@ -106,7 +106,7 @@ struct DevicesView: View {
                           message: L.t("リセットすると、この iPhone はもう一度ほかの端末から加わり直します", "Reset it to join your devices again from another device"),
                           action: L.t("リセット", "Reset"), onAction: devices.forgetHousehold)
         } else if info.inHousehold && info.relay == .notMember {
-            // 家から外された・中継の家が作り直された。消すかどうかは本人が決める（勝手に消さない）
+            // グループから外された・中継のグループが作り直された。消すかどうかは本人が決める（勝手に消さない）
             DevicesBanner(symbol: "xmark.octagon.fill", color: .red,
                           title: L.t("中継がこの iPhone を連携した端末として受け付けません", "The relay no longer accepts this iPhone"),
                           message: L.t("ほかの端末から外された可能性があります", "It may have been removed by another device"),
@@ -147,7 +147,7 @@ struct DevicesView: View {
         }
     }
 
-    // MARK: 家に入っていない
+    // MARK: グループに入っていない
 
     private var joinSection: some View {
         Section {
@@ -256,7 +256,7 @@ struct DevicesView: View {
         if let image = DevicesText.qrImage(offer) { qr = (offer, image) }
     }
 
-    // MARK: 家の端末
+    // MARK: グループの端末
 
     private var householdSection: some View {
         Section {
@@ -339,7 +339,7 @@ private struct DevicesMemberRow: View {
 }
 
 /// 再生中の画面から開く端末の選び（Android の DevicePickerSheet・Mac の DevicesPopover と同じ並び）。
-/// 上に今鳴っている端末、下に家のほかの端末（押すとその端末に移す）。家の設定は下の「端末の連携の設定」から開く。
+/// 上に今鳴っている端末、下にグループのほかの端末（押すとその端末に移す）。グループの設定は下の「端末の連携の設定」から開く。
 struct DevicesSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -370,7 +370,7 @@ struct DevicesSheet: View {
                         .filter { m in remote == nil ? !m.isSelf : m.deviceId != remote?.deviceId }
                         // 操作だけの端末と wave API（音を出さない）は、再生の行き先にしない
                         .filter { !$0.isController && !$0.isApi }
-                        // 自分を先に、その後はオンラインのものを先に（同じなら家の順のまま）
+                        // 自分を先に、その後はオンラインのものを先に（同じならグループの順のまま）
                         .enumerated()
                         .sorted { a, b in
                             if a.element.isSelf != b.element.isSelf { return a.element.isSelf }

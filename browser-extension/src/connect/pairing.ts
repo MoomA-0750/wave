@@ -120,7 +120,7 @@ interface HelloBody {
   sigB: string;
   deviceName: string;
   accountHmac: string;
-  /** Connect v2: B の家の鍵の記述（MemberKeys の JSON）。sigB の対象に入る。 */
+  /** Connect v2: B のグループの鍵の記述（MemberKeys の JSON）。sigB の対象に入る。 */
   extension: string | null;
 }
 
@@ -128,7 +128,7 @@ interface ConfirmBody {
   sigA: string;
   deviceName: string;
   accountHmac: string;
-  /** Connect v2: 家の ID・一覧の頭・storeId・版の床（秘密を入れない）。sigA の対象に入る。 */
+  /** Connect v2: グループの ID・一覧の頭・storeId・版の床（秘密を入れない）。sigA の対象に入る。 */
   extension: string | null;
 }
 

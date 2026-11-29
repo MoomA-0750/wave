@@ -66,7 +66,7 @@ object Pairing {
         val sigB: String,
         val deviceName: String,
         val accountHmac: String,
-        /** Connect v2（Phase 6b）: B の家の鍵の記述（MemberKeys の JSON）。v1 は null。sigB の対象に入る。 */
+        /** Connect v2（Phase 6b）: B のグループの鍵の記述（MemberKeys の JSON）。v1 は null。sigB の対象に入る。 */
         val extension: String? = null,
     )
 
@@ -75,7 +75,7 @@ object Pairing {
         val sigA: String,
         val deviceName: String,
         val accountHmac: String,
-        /** Connect v2: 家の ID・一覧の頭・storeId・版の床（6桁の照合の前に渡すので、秘密を入れない）。sigA の対象に入る。 */
+        /** Connect v2: グループの ID・一覧の頭・storeId・版の床（6桁の照合の前に渡すので、秘密を入れない）。sigA の対象に入る。 */
         val extension: String? = null,
     )
 
@@ -222,7 +222,7 @@ object Pairing {
         private val deviceName: String,
         /** null はログインをまだ持たない（ACCOUNTLESS_ID で照合を頼み、A のアカウントは確かめない。ADR-0015）。 */
         private val accountId: String?,
-        /** Connect v2: Hello に入れる拡張（B の家の鍵の記述）。 */
+        /** Connect v2: Hello に入れる拡張（B のグループの鍵の記述）。 */
         private val helloExtension: String? = null,
     ) {
         private val pkB = WaveCrypto.encodePublicKey(identityPublic)

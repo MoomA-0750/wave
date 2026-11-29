@@ -1556,7 +1556,7 @@ public sealed partial class MainWindow : Window
 
     private void OnDevicesOpening(object? sender, object e) => BuildDevicesPanel();
 
-    /// <summary>Spotify の「デバイスに接続」と同じ並び: 今鳴っている端末、その下に家のほかの端末（押すとその端末に移す）。</summary>
+    /// <summary>Spotify の「デバイスに接続」と同じ並び: 今鳴っている端末、その下にグループのほかの端末（押すとその端末に移す）。</summary>
     private void BuildDevicesPanel()
     {
         var connect = AppServices.Connect;

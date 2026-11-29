@@ -2218,7 +2218,7 @@ fn device_row(icon: &str, title: &str, subtitle: Option<&str>, accent: bool, ena
     line
 }
 
-/// 下の帯の「デバイスに接続」（Mac の DevicesPopover）: 「現在のデバイス」に今鳴っている端末、「ほかのデバイスを選択」に家のほかの端末
+/// 下の帯の「デバイスに接続」（Mac の DevicesPopover）: 「現在のデバイス」に今鳴っている端末、「ほかのデバイスを選択」にグループのほかの端末
 /// （押すとその端末に移す。この PC を押すと、ほかの端末の再生を引き取る）、最後に「端末の連携の設定」。
 /// 操作だけの端末と wave API（音を出さない）は出さない。自分を先に、その後はオンラインのもの。オフラインは薄くして押せない。
 fn fill_devices(app: &Rc<App>, column: &gtk::Box, popover: &gtk::Popover) {
@@ -2249,7 +2249,7 @@ fn fill_devices(app: &Rc<App>, column: &gtk::Box, popover: &gtk::Popover) {
             .filter(|m| m.kind.as_deref() != Some("api"))
             .cloned()
             .collect();
-        // 自分を先に、その後はオンラインのものを先に（同じなら家の順のまま）
+        // 自分を先に、その後はオンラインのものを先に（同じならグループの順のまま）
         others.sort_by_key(|m| (!m.is_self, !(m.online || m.is_self)));
         if !others.is_empty() {
             column.append(&gtk::Label::builder().label(lang::t("ほかの端末を選択", "Select another device")).xalign(0.0).margin_top(8).css_classes(["heading"]).build());

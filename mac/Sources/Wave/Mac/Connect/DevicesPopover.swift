@@ -3,7 +3,7 @@ import SwiftUI
 import WaveCore
 
 /// 下のバーの「デバイスに接続」（Windows の MainWindow の BuildDevicesPanel・DeviceRow）。
-/// Spotify の「デバイスに接続」と同じ並び: 今鳴っている端末、その下に家のほかの端末（押すとその端末に移す）。
+/// Spotify の「デバイスに接続」と同じ並び: 今鳴っている端末、その下にグループのほかの端末（押すとその端末に移す）。
 struct DevicesPopover: View {
     @Binding var isOpen: Bool
 
@@ -29,7 +29,7 @@ struct DevicesPopover: View {
                     .filter { m in remote == nil ? !m.isSelf : m.deviceId != remote?.deviceId }
                     // 操作だけの端末と wave API（音を出さない）は、再生の行き先にしない
                     .filter { !$0.isController && !$0.isApi }
-                    // 自分を先に、その後はオンラインのものを先に（同じなら家の順のまま）
+                    // 自分を先に、その後はオンラインのものを先に（同じならグループの順のまま）
                     .enumerated()
                     .sorted { a, b in
                         if a.element.isSelf != b.element.isSelf { return a.element.isSelf }

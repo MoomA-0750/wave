@@ -1,4 +1,4 @@
-//! 端末の連携のページ（Mac の DevicesPageView と同じ並び）: 知らせの帯・ほかの端末で鳴っている曲・はじめる（家に加わる）・
+//! 端末の連携のページ（Mac の DevicesPageView と同じ並び）: 知らせの帯・ほかの端末で鳴っている曲・はじめる（グループに加わる）・
 //! 加入の手順（QR と6桁）・連携している端末・中継。中央のページとして積む（アカウントのメニューと、下の帯の端末の小窓から開く）。
 
 use std::cell::{Cell, RefCell};
@@ -137,7 +137,7 @@ pub fn page(app: &Rc<App>) -> adw::NavigationPage {
             // 再生中の端末（同じアカウントで、ほかの端末が鳴らしているとき。mirror がアカウントと書き手を確かめる）
             let mirror = app.connect.mirror().filter(|_| info.in_household && info.relay != Some(RelayStatus::NotMember) && !info.is_writer);
             remote.show(mirror.as_ref());
-            // 家に入っていない
+            // グループに入っていない
             let usable = info.configured && !info.unreadable;
             join.root.set_visible(usable && !info.in_household && matches!(view, PairingView::Idle | PairingView::Failed(_)));
             if let PairingView::Done { .. } = view {
@@ -153,7 +153,7 @@ pub fn page(app: &Rc<App>) -> adw::NavigationPage {
                 *last_pairing.borrow_mut() = Some(key);
                 pairing.set_child(pairing_panel(&app, &view, grant_member).as_ref());
             }
-            // 家の端末
+            // グループの端末
             household.root.set_visible(info.in_household);
             household.show(&members, logged_in);
             relay_text.set_label(&format!("{}{}", lang::t("中継: ", "Relay: "), relay_text_of(&info)));
@@ -357,7 +357,7 @@ impl RemoteCard {
     }
 }
 
-// --- 家に入っていない ---
+// --- グループに入っていない ---
 
 struct JoinPanel {
     root: gtk::Box,
@@ -529,7 +529,7 @@ fn qr_pixels(text: &str) -> Option<(Vec<u8>, usize)> {
     Some((pixels, size))
 }
 
-// --- 家の端末 ---
+// --- グループの端末 ---
 
 struct Household {
     root: gtk::Box,

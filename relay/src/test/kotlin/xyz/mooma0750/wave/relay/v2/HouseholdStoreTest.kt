@@ -52,7 +52,7 @@ class HouseholdStoreTest {
 
     private fun verified(records: List<ChainRecord>): VerifiedChain = (MemberChain.verify(records) as ChainVerification.Ok).chain
 
-    /** A が家を作り、B と PC を加えた店。 */
+    /** A がグループを作り、B と PC を加えた店。 */
     private fun household(): Pair<HouseholdStore, VerifiedChain> {
         val s = store()
         val genesis = MemberChain.genesis(a, a.keys)
@@ -198,7 +198,7 @@ class HouseholdStoreTest {
         val ok = assertIs<HouseholdStore.ClaimResult.Ok>(s.transfer(b.deviceId, "1f8fad5b-d9cb-469f-a165-70867728950e", 1, doc(b, chain, DocKind.Command, 1)))
         assertEquals(2L, ok.activeChanged.claimOrder)
         assertEquals(mapOf(a.deviceId to 1L, b.deviceId to 2L), s.welcome(pc.deviceId, emptyList()).claimOrders)
-        // 断る理由の順番: 家が無い → player でない → 命令が正しくない
+        // 断る理由の順番: グループが無い → player でない → 命令が正しくない
         val stranger = RelayTestDevice()
         assertEquals(HouseholdStore.ClaimResult.Rejected("not_player"), s.claim(pc.deviceId, "short", doc(pc, chain, DocKind.Command, 1)))
         assertEquals(HouseholdStore.ClaimResult.Rejected("not_player"), s.claim(stranger.deviceId, "short", doc(b, chain, DocKind.Command, 1)))
@@ -223,7 +223,7 @@ class HouseholdStoreTest {
         val afterPc = verified(s.chainFrom(0))
         assertIs<HouseholdStore.ChainResult.Ok>(s.append(a.deviceId, MemberChain.remove(a, afterPc, b.deviceId)))
         assertNull(s.welcome(a.deviceId, emptyList()).activeDeviceId)
-        // 家の外の署名は断る
+        // グループの外の署名は断る
         assertEquals(HouseholdStore.ChainResult.Rejected("not_member"), s.append(b.deviceId, MemberChain.add(b, verified(s.chainFrom(0)), RelayTestDevice().keys)))
         assertNotEquals(chain.headHash, s.welcome(a.deviceId, emptyList()).headHash)
     }

@@ -5,7 +5,7 @@ namespace Wave.Core.Connect;
 
 /// <summary>
 /// RFC 9180 HPKE の base モード、<c>DHKEM(P-256, HKDF-SHA256)</c>・<c>HKDF-SHA256</c>・<c>AES-128-GCM</c>（Android 版の Hpke と同じ）。
-/// 付録 A.3 のテストベクタで確かめる。書き込みごとの内容鍵を、家の端末それぞれの受け取りの鍵（kx）へ包むのに使う。
+/// 付録 A.3 のテストベクタで確かめる。書き込みごとの内容鍵を、グループの端末それぞれの受け取りの鍵（kx）へ包むのに使う。
 /// 受け手の DH は関数で受ける。公開鍵の送る形は非圧縮 SEC1（65バイト）。
 /// </summary>
 public static class Hpke

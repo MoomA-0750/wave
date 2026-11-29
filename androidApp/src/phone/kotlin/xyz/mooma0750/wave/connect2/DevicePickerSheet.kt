@@ -31,8 +31,8 @@ import xyz.mooma0750.wave.handoff.v2.Role
 import kasane.KasaneSpace
 
 /**
- * Spotify の「デバイスに接続」と同じ、端末を選ぶだけの画面（下から出る）。上に今鳴っている端末、下に家のほかの端末。
- * 押すとその端末に再生を移す。家の設定（加える・外す）は下のリンクから開く。
+ * Spotify の「デバイスに接続」と同じ、端末を選ぶだけの画面（下から出る）。上に今鳴っている端末、下にグループのほかの端末。
+ * 押すとその端末に再生を移す。グループの設定（加える・外す）は下のリンクから開く。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

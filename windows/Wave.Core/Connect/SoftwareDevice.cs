@@ -42,7 +42,7 @@ public sealed class SoftwareDevice : IDeviceSigner, IKxOpener, IDisposable
 
     public byte[] Dh(EcPublicKey peer) => WaveCrypto.Ecdh(kx, peer);
 
-    /// <summary>家に加わるときの鍵の記述。</summary>
+    /// <summary>グループに加わるときの鍵の記述。</summary>
     public MemberKeys MemberKeys(Role role) => MemberChain.MemberKeys(this, KxPub, role);
 
     public void Dispose()

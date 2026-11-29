@@ -9,7 +9,7 @@ import xyz.mooma0750.wave.core.auth.SaveResult
 import xyz.mooma0750.wave.core.auth.UnreadableReason
 
 /**
- * 家の端末から渡されたログイン（ADR-0015）をデータのディレクトリに置く（権限 600。サーバーには Keystore が無い）。
+ * グループの端末から渡されたログイン（ADR-0015）をデータのディレクトリに置く（権限 600。サーバーには Keystore が無い）。
  * 値はログ・応答に出さない。
  */
 class LoginStore(

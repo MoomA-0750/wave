@@ -17,7 +17,7 @@ import java.util.Base64
 
 /**
  * wave-api の端末の鍵（身元の署名鍵と受け取りの鍵 kx、どちらも P-256）。サーバーには Keystore が無いので、
- * ソフトウェアで作ってデータのディレクトリに権限 600 で置く（ADR-0015。その機械に入れる人は家の状態を読める）。
+ * ソフトウェアで作ってデータのディレクトリに権限 600 で置く（ADR-0015。その機械に入れる人はグループの状態を読める）。
  */
 class ApiKeys private constructor(
     private val identity: KeyPair,
@@ -50,7 +50,7 @@ class ApiKeys private constructor(
         private val unb64 = Base64.getUrlDecoder()
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** 置いてある鍵を読む。無ければ作って置く。読めない鍵は作り直さない（家の記録と合わなくなるので、止めて本人に知らせる）。 */
+        /** 置いてある鍵を読む。無ければ作って置く。読めない鍵は作り直さない（グループの記録と合わなくなるので、止めて本人に知らせる）。 */
         fun loadOrCreate(data: DataDir): ApiKeys {
             val text = data.read(DataDir.KEYS)
             if (text != null) {

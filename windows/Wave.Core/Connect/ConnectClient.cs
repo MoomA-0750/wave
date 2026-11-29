@@ -15,7 +15,7 @@ public sealed record ClientPersisted
 
     public string? ExpectedInviter { get; init; }
 
-    /// <summary>家を作ると押した（最初の鎖が自分の genesis なら受け入れる）。</summary>
+    /// <summary>グループを作ると押した（最初の鎖が自分の genesis なら受け入れる）。</summary>
     public bool CreatingHousehold { get; init; }
 }
 
@@ -47,10 +47,10 @@ public abstract record ClientEvent
 
     public sealed record ServerError(string Code) : ClientEvent;
 
-    /// <summary>家に入った（加入の鎖を受け入れた、または自分の genesis の鎖を受け入れた）。</summary>
+    /// <summary>グループに入った（加入の鎖を受け入れた、または自分の genesis の鎖を受け入れた）。</summary>
     public sealed record Joined : ClientEvent;
 
-    /// <summary>家の端末が表示名を知らせてきた（表示だけ）。</summary>
+    /// <summary>グループの端末が表示名を知らせてきた（表示だけ）。</summary>
     public sealed record Profile(string DeviceId, string Name, string? Kind = null) : ClientEvent;
 }
 
@@ -205,10 +205,10 @@ public sealed class ConnectClient
     private string? pendingOwner;
     private readonly Dictionary<string, long> claimOrders = [];
 
-    /// <summary>中継につながっている家の端末（中継の申告。表示と D-9 の判断だけに使い、止まる根拠にしない）。</summary>
+    /// <summary>中継につながっているグループの端末（中継の申告。表示と D-9 の判断だけに使い、止まる根拠にしない）。</summary>
     private IReadOnlySet<string> online = new HashSet<string>();
 
-    /// <summary>中継につながっている家の端末（中継の申告。表示だけに使う）。</summary>
+    /// <summary>中継につながっているグループの端末（中継の申告。表示だけに使う）。</summary>
     public IReadOnlySet<string> Online => online;
 
     /// <summary>今の接続で welcome を処理した（切れたら false。メモリに残った古いカーソルを最新とみなさない）。</summary>
@@ -267,7 +267,7 @@ public sealed class ConnectClient
     public string? ActiveDeviceId => serverActive;
     public bool HasRetreated => retreated;
 
-    /// <summary>検証した家の ID（アカウントタグの計算に使う）。家に入っていなければ null。</summary>
+    /// <summary>検証したグループの ID（アカウントタグの計算に使う）。グループに入っていなければ null。</summary>
     public string? HouseholdId => chain?.HouseholdId;
 
     /// <summary>検証した端末一覧（表示）。</summary>
@@ -276,10 +276,10 @@ public sealed class ConnectClient
     /// <summary>サーバーの状態が作り直されたと気づき、本人の確認を待っている（L-12）。</summary>
     public bool StoreResetPending => pendingStoreId is not null;
 
-    /// <summary>加入の手順で、家の鎖を使う（A が B を加えるときの add の署名に使う）。</summary>
+    /// <summary>加入の手順で、グループの鎖を使う（A が B を加えるときの add の署名に使う）。</summary>
     public VerifiedChain? VerifiedChain() => chain;
 
-    /// <summary>検証した鎖の記録（追記する前に、追記後の鎖が通るかを確かめるのに使う）。家に入っていなければ null。</summary>
+    /// <summary>検証した鎖の記録（追記する前に、追記後の鎖が通るかを確かめるのに使う）。グループに入っていなければ null。</summary>
     public IReadOnlyList<ChainRecord>? VerifiedRecords() => chain is null ? null : records;
 
     /// <summary>表示用の最新のカーソル（別アカウントのものを含む）。</summary>
@@ -306,7 +306,7 @@ public sealed class ConnectClient
         return cursor.Writer != signer.DeviceId && cursor.Body.Playing && cursor.Body.AccountTag == tag && online.Contains(cursor.Writer);
     }
 
-    /// <summary>A 側: Confirm に入れる床（家に入っていなければ null）。</summary>
+    /// <summary>A 側: Confirm に入れる床（グループに入っていなければ null）。</summary>
     public JoinInfo? CurrentJoinInfo()
     {
         var current = chain;
@@ -315,7 +315,7 @@ public sealed class ConnectClient
     }
 
     /// <summary>
-    /// B 側: 加入を待つ。次に受ける鎖が、この家の ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。
+    /// B 側: 加入を待つ。次に受ける鎖が、このグループの ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。
     /// storeId と版の床もここで決まる（最初に受けた welcome の storeId を無条件に信じない）。
     /// </summary>
     public void ExpectJoin(JoinInfo info, string inviterDeviceId)
@@ -378,7 +378,7 @@ public sealed class ConnectClient
         welcomed = false;
     }
 
-    /// <summary>家を作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる。</summary>
+    /// <summary>グループを作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる。</summary>
     public void BeginCreateHousehold()
     {
         if (chain is not null) return;
@@ -388,7 +388,7 @@ public sealed class ConnectClient
         Persist();
     }
 
-    /// <summary>加入の待ちをやめた（時間切れ・取り下げ）。後でつながったときに、黙って家に入らない。</summary>
+    /// <summary>加入の待ちをやめた（時間切れ・取り下げ）。後でつながったときに、黙ってグループに入らない。</summary>
     public void CancelJoin()
     {
         if (chain is not null || expectedJoin is null) return;
@@ -557,7 +557,7 @@ public sealed class ConnectClient
                 {
                     if (join is { } expected)
                     {
-                        // 加入: 家の ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
+                        // 加入: グループの ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
                         if (result.Chain.HouseholdId != expected.Info.HouseholdId)
                         {
                             effects.Event(new ClientEvent.ChainForked());
@@ -574,12 +574,12 @@ public sealed class ConnectClient
                     }
                     else if (creatingHousehold && candidate[0].Target?.DeviceId == signer.DeviceId && candidate[0].Type == ChainType.Genesis)
                     {
-                        // 家を作ると押した端末: 最初の記録が自分の genesis であること
+                        // グループを作ると押した端末: 最初の記録が自分の genesis であること
                         creatingHousehold = false;
                     }
                     else
                     {
-                        // 加入も家を作るのも待っていない: 中継が勝手に作った家を信じない（D-12）
+                        // 加入もグループを作るのも待っていない: 中継が勝手に作ったグループを信じない（D-12）
                         effects.Event(new ClientEvent.ChainInvalid("unexpected_household"));
                         return;
                     }
@@ -596,7 +596,7 @@ public sealed class ConnectClient
                 foreach (var state in pending) OnState(state);
                 MaybeResume();
                 Flush();
-                // 家に入ったばかりなら、つながったときの library_get は家の外として断られている。頼み直す
+                // グループに入ったばかりなら、つながったときの library_get はグループの外として断られている。頼み直す
                 if (joining) Library.OnConnected();
                 else Library.OnChainUpdated();
                 break;
@@ -940,7 +940,7 @@ public sealed class ConnectClient
     /// <summary>
     /// 本人が手元で新しく再生を始めた・再開した（L-3）。新しいセッションとして claim し、キューとカーソルを置く。
     /// </summary>
-    /// <returns>claim を送ったか（家に入っていない・Verified でない・controller・家の再生が別のアカウントなら false。呼ぶ側は手元だけで再生する）</returns>
+    /// <returns>claim を送ったか（グループに入っていない・Verified でない・controller・グループの再生が別のアカウントなら false。呼ぶ側は手元だけで再生する）</returns>
     public bool UserStartedPlayback()
     {
         if (role != Role.Player || chain is null || storeId is null || pendingStoreId is not null) return false;
@@ -950,7 +950,7 @@ public sealed class ConnectClient
             startWaitingForTag = true;
             return false;
         }
-        // 家の最新の再生が別のアカウントなら、claim しない
+        // グループの最新の再生が別のアカウントなら、claim しない
         var latest = latestCursor;
         if (latest is not null && latest.Writer != signer.DeviceId && latest.Body.AccountTag != tag) return false;
         retreated = false;
@@ -1026,9 +1026,9 @@ public sealed class ConnectClient
     internal const int MaxLoginGrantPlaintext = 8000;
 
     /// <summary>
-    /// 家の端末 target（wave-api）にログインを渡す（ADR-0015、Android の sendLoginGrant と同じ）。本人が押したときだけ呼ぶ。target の受け取りの鍵にだけ包む。
+    /// グループの端末 target（wave-api）にログインを渡す（ADR-0015、Android の sendLoginGrant と同じ）。本人が押したときだけ呼ぶ。target の受け取りの鍵にだけ包む。
     /// </summary>
-    /// <returns>送ったか（target が家の player でない・自分・大きすぎるなら false）</returns>
+    /// <returns>送ったか（target がグループの player でない・自分・大きすぎるなら false）</returns>
     public bool SendLoginGrant(string target, string cookie, string? visitorData, string? dataSyncId, long obtainedAtEpochMs)
     {
         if (pendingStoreId is not null || target == signer.DeviceId) return false;
@@ -1040,7 +1040,7 @@ public sealed class ConnectClient
         return send(new RelayV2.Control { Doc = DocSealer.Seal(signer, current, DocKind.Command, 1, null, epochMs(), plaintext, new HashSet<string> { target }) });
     }
 
-    /// <summary>家の端末 target に「ここで再生（引き取り）」を頼む（デバイスの一覧で端末を選んだ）。</summary>
+    /// <summary>グループの端末 target に「ここで再生（引き取り）」を頼む（デバイスの一覧で端末を選んだ）。</summary>
     public bool RequestRemoteTransfer(string target)
     {
         if (pendingStoreId is not null || target == signer.DeviceId) return false;
@@ -1053,7 +1053,7 @@ public sealed class ConnectClient
     }
 
     /// <summary>
-    /// 手元のキューで家の再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう
+    /// 手元のキューでグループの再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう
     /// （ほかの端末で鳴っている間に曲を選んだら、その端末で鳴らす）。呼ぶ前に SetLocalQueue・SetLocalCursor（再生中でない）を置く。
     /// </summary>
     public bool PlayOn(string target)
@@ -1075,7 +1075,7 @@ public sealed class ConnectClient
         RequestRemoteTransfer(waiting.Target);
     }
 
-    /// <summary>この端末の表示名を家のほかの端末に知らせる。</summary>
+    /// <summary>この端末の表示名をグループのほかの端末に知らせる。</summary>
     public bool SendProfile(string name, string? kind = null)
     {
         var current = chain;
@@ -1084,7 +1084,7 @@ public sealed class ConnectClient
     }
 
     /// <summary>遠隔操作を送る（鳴っていない端末から、今鳴らしている同じアカウントの端末へ）。</summary>
-    /// <returns>送ったか（家の再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）</returns>
+    /// <returns>送ったか（グループの再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）</returns>
     public bool SendControl(ControlAction action, long? positionMs = null)
     {
         if (IsWriter || pendingStoreId is not null) return false;
@@ -1167,7 +1167,7 @@ public sealed class ConnectClient
     /// 遠隔のキューへの追加を送る（鳴っていない端末から、今鳴らしている同じアカウントの端末へ）。
     /// 1件の平文が詰め物の1ブロックに収まるよう分けて送り、2件目からは前の件の最後の曲の後ろに入れてもらう。
     /// </summary>
-    /// <returns>全部送ったか（家の再生が自分・別のアカウント・最新の状態をまだ見ていない・1曲でも収まらないなら false）</returns>
+    /// <returns>全部送ったか（グループの再生が自分・別のアカウント・最新の状態をまだ見ていない・1曲でも収まらないなら false）</returns>
     public bool SendQueueAdd(IReadOnlyList<HandoffItem> items, bool next)
     {
         if (items.Count == 0 || IsWriter || pendingStoreId is not null) return false;
@@ -1217,7 +1217,7 @@ public sealed class ConnectClient
     /// 遠隔のキューの並べ替えを送る（鳴っていない端末のキューの画面から、今鳴らしている同じアカウントの端末へ）。
     /// itemId の曲を afterItemId の曲の直後へ（無ければ今の曲の直後へ）動かしてもらう。
     /// </summary>
-    /// <returns>送ったか（家の再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）</returns>
+    /// <returns>送ったか（グループの再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）</returns>
     public bool SendQueueMove(string itemId, string? afterItemId) => SendQueueEdit(CommandBody.QueueEdit.Move, [itemId], afterItemId);
 
     /// <summary>遠隔のキューから外すのを送る。条件は SendQueueMove と同じ。</summary>
@@ -1299,7 +1299,7 @@ public sealed class ConnectClient
         if (command.AccountTag != effects.AccountTag()) return;
         if (command.Action == ControlAction.Transfer)
         {
-            // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていた家の最新のカーソルが自分の見ているものに近いときだけ
+            // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていたグループの最新のカーソルが自分の見ているものに近いときだけ
             if (IsWriter || latestCursor is not { } latest) return;
             if (command.BasedOnVersion > latest.Version || latest.Version - command.BasedOnVersion > MaxControlLag) return;
             if (effects.Control(ControlAction.Transfer, null)) RequestTransfer();

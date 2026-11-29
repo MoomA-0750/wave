@@ -58,7 +58,7 @@ export type RelayMessage =
   | { op: "transfer"; claimId: string; basedOnVersion: number; yieldDoc: SealedDoc }
   | { op: "yield"; claimId: string; yieldDoc: SealedDoc }
   | { op: "yielded"; claimId: string; expectVersion: number; doc: SealedDoc }
-  /** 遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、家のほかの端末に配る。 */
+  /** 遠隔操作（命令の doc）。中継は書き手が送り主であることだけを確かめ、グループのほかの端末に配る。 */
   | { op: "control"; doc: SealedDoc }
   | { op: "release"; claimId: string }
   | { op: "active_changed"; activeDeviceId: string | null; claimId: string | null; claimOrder: number; pendingOwner: string | null }

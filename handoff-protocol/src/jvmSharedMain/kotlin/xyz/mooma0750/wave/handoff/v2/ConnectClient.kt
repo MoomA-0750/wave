@@ -15,7 +15,7 @@ data class ClientPersisted(
     /** 加入を待っている（Confirm の床と招いた端末）。プロセスが落ちても、無条件に最初の鎖を信じない（レビュー p6b34 高-6）。 */
     val expectedJoin: ConnectClient.JoinInfo? = null,
     val expectedInviter: String? = null,
-    /** 家を作ると押した（最初の鎖が自分の genesis なら受け入れる）。 */
+    /** グループを作ると押した（最初の鎖が自分の genesis なら受け入れる）。 */
     val creatingHousehold: Boolean = false,
 )
 
@@ -62,10 +62,10 @@ sealed interface ClientEvent {
         val code: String,
     ) : ClientEvent
 
-    /** 家に入った（加入の鎖を受け入れた、または自分の genesis の鎖を受け入れた）。 */
+    /** グループに入った（加入の鎖を受け入れた、または自分の genesis の鎖を受け入れた）。 */
     data object Joined : ClientEvent
 
-    /** 家の端末が表示名を知らせてきた（表示だけ。署名と家の一覧で確かめた送り主）。 */
+    /** グループの端末が表示名を知らせてきた（表示だけ。署名とグループの一覧で確かめた送り主）。 */
     data class Profile(
         val deviceId: String,
         val name: String,
@@ -152,7 +152,7 @@ class ConnectClient(
         /** ほかの端末と合わせたライブラリが届いた（手元に取り込む、ADR-0013）。 */
         fun libraryChanged(body: LibraryBody) {}
 
-        /** 家の端末からログインが渡された（wave-api だけが受け取る、ADR-0015）。確かめは済んでいる。 */
+        /** グループの端末からログインが渡された（wave-api だけが受け取る、ADR-0015）。確かめは済んでいる。 */
         fun loginGranted(grant: CommandBody.LoginGrant) {}
     }
 
@@ -249,7 +249,7 @@ class ConnectClient(
     private var pendingOwner: String? = null
     private val claimOrders = HashMap<String, Long>()
 
-    /** 中継につながっている家の端末（中継の申告。表示と D-9 の判断だけに使い、止まる根拠にしない）。 */
+    /** 中継につながっているグループの端末（中継の申告。表示と D-9 の判断だけに使い、止まる根拠にしない）。 */
     private var online: Set<String> = emptySet()
 
     /** 今の接続で welcome を処理した（切れたら false。メモリに残った古いカーソルを最新とみなさない、再レビュー 高-A）。 */
@@ -278,7 +278,7 @@ class ConnectClient(
     val activeDeviceId: String? get() = serverActive
     val hasRetreated: Boolean get() = retreated
 
-    /** 検証した家の ID（アカウントタグの計算に使う）。家に入っていなければ null。 */
+    /** 検証したグループの ID（アカウントタグの計算に使う）。グループに入っていなければ null。 */
     val householdId: String? get() = chain?.householdId
 
     /** 検証した端末一覧（表示）。 */
@@ -287,10 +287,10 @@ class ConnectClient(
     /** サーバーの状態が作り直されたと気づき、本人の確認を待っている（L-12）。 */
     val storeResetPending: Boolean get() = pendingStoreId != null
 
-    /** 加入の手順で、家の鎖を使う（A が B を加えるときの add の署名に使う）。 */
+    /** 加入の手順で、グループの鎖を使う（A が B を加えるときの add の署名に使う）。 */
     fun verifiedChain(): VerifiedChain? = chain
 
-    /** 検証した鎖の記録（追記する前に、追記後の鎖が通るかを確かめるのに使う）。家に入っていなければ null。 */
+    /** 検証した鎖の記録（追記する前に、追記後の鎖が通るかを確かめるのに使う）。グループに入っていなければ null。 */
     fun verifiedRecords(): List<ChainRecord>? = if (chain == null) null else records
 
     /** 表示用の最新のカーソル（別アカウントのものを含む）。中継のテストと wave-api が使う。 */
@@ -315,10 +315,10 @@ class ConnectClient(
     /** 表示用: 最新のキューの doc のハッシュ（カーソルの queueRef と照らす）。 */
     fun latestQueueHash(): String? = latestQueue?.hash
 
-    /** 表示用: 中継につながっている家の端末（中継の申告）。 */
+    /** 表示用: 中継につながっているグループの端末（中継の申告）。 */
     fun onlineDevices(): Set<String> = online
 
-    /** A 側: Confirm に入れる床（家に入っていなければ null）。 */
+    /** A 側: Confirm に入れる床（グループに入っていなければ null）。 */
     fun joinInfo(): JoinInfo? {
         val current = chain ?: return null
         val store = storeId ?: return null
@@ -326,7 +326,7 @@ class ConnectClient(
     }
 
     /**
-     * B 側: 加入を待つ。次に受ける鎖が、この家の ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。
+     * B 側: 加入を待つ。次に受ける鎖が、このグループの ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。
      * storeId と版の床もここで決まる（最初に受けた welcome の storeId を無条件に信じない）。
      */
     fun expectJoin(
@@ -390,7 +390,7 @@ class ConnectClient(
         welcomed = false
     }
 
-    /** 家を作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる。 */
+    /** グループを作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる。 */
     fun beginCreateHousehold() {
         if (chain != null) return
         creatingHousehold = true
@@ -399,7 +399,7 @@ class ConnectClient(
         persist()
     }
 
-    /** 加入の待ちをやめた（時間切れ・取り下げ）。後でつながったときに、黙って家に入らない（再レビュー 低-L）。 */
+    /** 加入の待ちをやめた（時間切れ・取り下げ）。後でつながったときに、黙ってグループに入らない（再レビュー 低-L）。 */
     fun cancelJoin() {
         if (chain != null || expectedJoin == null) return
         expectedJoin = null
@@ -534,7 +534,7 @@ class ConnectClient(
                 if (joining) {
                     when {
                         join != null -> {
-                            // 加入: 家の ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
+                            // 加入: グループの ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
                             if (result.chain.householdId != join.first.householdId) return effects.event(ClientEvent.ChainForked)
                             // 招いた端末が自分を加えた記録があるか、6桁で確かめた A の頭の時点で自分が既に同じ鍵でいる
                             // （保存を作り直した端末が加わり直す。頭より後に誰かが加えた記録では入らない、再レビュー 中-F）
@@ -546,9 +546,9 @@ class ConnectClient(
                             if (!added) return
                             expectedJoin = null
                         }
-                        // 家を作ると押した端末: 最初の記録が自分の genesis であること
+                        // グループを作ると押した端末: 最初の記録が自分の genesis であること
                         creatingHousehold && candidate.first().target?.deviceId == signer.deviceId && candidate.first().type == ChainType.Genesis -> creatingHousehold = false
-                        // 加入も家を作るのも待っていない: 中継が勝手に作った家を信じない（D-12）
+                        // 加入もグループを作るのも待っていない: 中継が勝手に作ったグループを信じない（D-12）
                         else -> return effects.event(ClientEvent.ChainInvalid("unexpected_household"))
                     }
                 }
@@ -564,7 +564,7 @@ class ConnectClient(
                 pending.forEach(::onState)
                 maybeResume()
                 flush()
-                // 家に入ったばかりなら、つながったときの library_get は家の外として断られている。頼み直す
+                // グループに入ったばかりなら、つながったときの library_get はグループの外として断られている。頼み直す
                 if (joining) library.onConnected() else library.onChainUpdated()
             }
             ChainVerification.Fork -> effects.event(ClientEvent.ChainForked)
@@ -842,7 +842,7 @@ class ConnectClient(
 
     /**
      * 本人が手元で新しく再生を始めた・再開した（L-3）。新しいセッションとして claim し、キューとカーソルを置く。
-     * @return claim を送ったか（家に入っていない・Verified でない・controller・家の再生が別のアカウントなら false。呼ぶ側は手元だけで再生する）
+     * @return claim を送ったか（グループに入っていない・Verified でない・controller・グループの再生が別のアカウントなら false。呼ぶ側は手元だけで再生する）
      */
     fun userStartedPlayback(): Boolean {
         if (role != Role.Player || chain == null || storeId == null || pendingStoreId != null) return false
@@ -851,7 +851,7 @@ class ConnectClient(
             startWaitingForTag = true
             return false
         }
-        // 家の最新の再生が別のアカウントなら、claim しない（書き込みのたびに再生中の端末を奪い合わない、レビュー p6b12 中-5）
+        // グループの最新の再生が別のアカウントなら、claim しない（書き込みのたびに再生中の端末を奪い合わない、レビュー p6b12 中-5）
         val latest = latestCursor
         if (latest != null && latest.writer != signer.deviceId && latest.body.accountTag != tag) return false
         retreated = false
@@ -933,7 +933,7 @@ class ConnectClient(
 
     /**
      * 遠隔操作を送る（鳴っていない端末から、今鳴らしている同じアカウントの端末へ）。
-     * @return 送ったか（家の再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）
+     * @return 送ったか（グループの再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）
      */
     fun sendControl(
         action: ControlAction,
@@ -992,7 +992,7 @@ class ConnectClient(
     /**
      * 遠隔のキューへの追加を送る（鳴っていない端末から、今鳴らしている同じアカウントの端末へ）。
      * 1件の平文が詰め物の1ブロックに収まるよう分けて送り、2件目からは前の件の最後の曲の後ろに入れてもらう。
-     * @return 全部送ったか（家の再生が自分・別のアカウント・最新の状態をまだ見ていない・1曲でも収まらないなら false）
+     * @return 全部送ったか（グループの再生が自分・別のアカウント・最新の状態をまだ見ていない・1曲でも収まらないなら false）
      */
     fun sendQueueAdd(
         items: List<xyz.mooma0750.wave.handoff.HandoffItem>,
@@ -1029,8 +1029,8 @@ class ConnectClient(
     }
 
     /**
-     * 家の端末 target（wave-api）にログインを渡す（ADR-0015）。本人が押したときだけ呼ぶ。target の受け取りの鍵にだけ包む。
-     * @return 送ったか（target が家の player でない・自分・大きすぎるなら false）
+     * グループの端末 target（wave-api）にログインを渡す（ADR-0015）。本人が押したときだけ呼ぶ。target の受け取りの鍵にだけ包む。
+     * @return 送ったか（target がグループの player でない・自分・大きすぎるなら false）
      */
     fun sendLoginGrant(
         target: String,
@@ -1052,7 +1052,7 @@ class ConnectClient(
     /**
      * 遠隔のキューの並べ替えを送る（鳴っていない端末のキューの画面から、今鳴らしている同じアカウントの端末へ）。
      * itemId の曲を afterItemId の曲の直後へ（無ければ今の曲の直後へ）動かしてもらう。
-     * @return 送ったか（家の再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）
+     * @return 送ったか（グループの再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）
      */
     fun sendQueueMove(
         itemId: String,
@@ -1081,7 +1081,7 @@ class ConnectClient(
     }
 
     /**
-     * 家の端末 target に「ここで再生（引き取り）」を頼む（デバイスの一覧で端末を選んだ）。target は書き手でない端末。
+     * グループの端末 target に「ここで再生（引き取り）」を頼む（デバイスの一覧で端末を選んだ）。target は書き手でない端末。
      * @return 送ったか
      */
     fun requestRemoteTransfer(target: String): Boolean {
@@ -1096,7 +1096,7 @@ class ConnectClient(
     }
 
     /**
-     * 手元のキューで家の再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう
+     * 手元のキューでグループの再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう
      * （ほかの端末で鳴っている間に曲を選んだら、その端末で鳴らす。Spotify と同じ見え方）。呼ぶ前に setLocalQueue・setLocalCursor（再生中でない）を置く。
      */
     fun playOn(target: String): Boolean {
@@ -1123,7 +1123,7 @@ class ConnectClient(
         requestRemoteTransfer(waiting.target)
     }
 
-    /** この端末の表示名を家のほかの端末に知らせる。 */
+    /** この端末の表示名をグループのほかの端末に知らせる。 */
     fun sendProfile(
         name: String,
         kind: String? = null,
@@ -1184,7 +1184,7 @@ class ConnectClient(
         remember(command.commandId)
         if (command.accountTag != effects.accountTag()) return
         if (command.action == ControlAction.Transfer) {
-            // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていた家の最新のカーソルが自分の見ているものに近いときだけ
+            // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていたグループの最新のカーソルが自分の見ているものに近いときだけ
             if (isWriter) return
             val latest = latestCursor ?: return
             if (command.basedOnVersion > latest.version || latest.version - command.basedOnVersion > MAX_CONTROL_LAG) return

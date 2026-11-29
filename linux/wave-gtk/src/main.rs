@@ -314,7 +314,7 @@ async fn show_home(toolbar: &adw::ToolbarView, repo: &MusicRepository) {
         Err(_) => {}
     }
     // 確かめ用: WAVE_DEMO_DEVICES があれば端末の連携のページを開く。offer・code・wrong・show・working・done・done-api・failed なら、
-    // 中継につながずに加入の手順のその様子を出す（家の記録は変えない）
+    // 中継につながずに加入の手順のその様子を出す（グループの記録は変えない）
     if let Ok(state) = std::env::var("WAVE_DEMO_DEVICES") {
         use connect::PairingView;
         let view = match state.as_str() {

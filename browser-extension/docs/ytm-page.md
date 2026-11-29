@@ -1,6 +1,6 @@
 # YouTube Music のタブを読む・動かす（ページ側）
 
-ブラウザー拡張で、music.youtube.com のタブを Connect の家の1台にするための、ページ側の調べと作り。
+ブラウザー拡張で、music.youtube.com のタブを Connect のグループの1台にするための、ページ側の調べと作り。
 コードは `browser-extension/src/page/`。Connect の約束（`src/connect/`）とは別に作っている。
 2026-10-24 に、匿名（ログインなし）の music.youtube.com（プレーヤー `cbcfbf2f`、画面 `af273e12`）で調べた。
 

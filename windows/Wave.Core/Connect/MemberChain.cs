@@ -53,7 +53,7 @@ public static class MemberChain
 
     public sealed record Head(long Seq, string Hash);
 
-    /// <summary>この端末が家に加わるときの鍵の記述（kx を身元鍵で自己署名する）。</summary>
+    /// <summary>この端末がグループに加わるときの鍵の記述（kx を身元鍵で自己署名する）。</summary>
     public static MemberKeys MemberKeys(IDeviceSigner signer, EcPublicKey kxPub, Role role)
     {
         var kx = Hpke.SerializePublicKey(kxPub);

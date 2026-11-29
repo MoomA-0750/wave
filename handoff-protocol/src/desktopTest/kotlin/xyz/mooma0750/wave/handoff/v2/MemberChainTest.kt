@@ -36,10 +36,10 @@ class MemberChainTest {
     fun rejectsForgedOrUnauthorizedRecords() {
         val records = genesisAndB()
         val chain = records.verified()
-        // 家の外の端末の署名で加える（サーバーが足した端末）
+        // グループの外の端末の署名で加える（サーバーが足した端末）
         val outsider = TestDevice()
         assertEquals("signer_not_member", invalidReason(records + MemberChain.add(outsider, chain, TestDevice().keys)))
-        // 署名者を家の端末と名乗るが、署名は外の鍵
+        // 署名者をグループの端末と名乗るが、署名は外の鍵
         val forged = MemberChain.add(outsider, chain, TestDevice().keys).copy(signerId = a.deviceId)
         assertEquals("signature", invalidReason(records + forged))
         // controller は player を加えられない（L-11）
@@ -60,7 +60,7 @@ class MemberChainTest {
         val records = genesisAndB()
         // prevHash の付け替え
         assertEquals("link", invalidReason(listOf(records[0], records[1].copy(prevHash = "x"))))
-        // 別の家の記録を混ぜる
+        // 別のグループの記録を混ぜる
         val otherGenesis = MemberChain.genesis(b, b.keys)
         assertEquals("link", invalidReason(listOf(otherGenesis, records[1])))
         // kx の自己署名が他人のもの（kx 公開鍵のすり替え）

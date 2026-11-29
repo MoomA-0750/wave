@@ -109,7 +109,7 @@ export type PageCommand =
 export type PairingView =
   | { state: "idle" }
   | { state: "working"; step: "sending" | "waiting" }
-  /** ほかの端末（peerName）でこの6桁を入れてもらう。入れてもらえたら家に加わる。 */
+  /** ほかの端末（peerName）でこの6桁を入れてもらう。入れてもらえたらグループに加わる。 */
   | { state: "show_code"; code: string; peerName: string }
   | { state: "joined"; peerName: string | null }
   | { state: "failed"; reason: string };
@@ -121,7 +121,7 @@ export interface DeviceView {
   kind: string | null;
   role: Role;
   online: boolean;
-  /** 家の再生を今書いている端末（最後に鳴った端末）。 */
+  /** グループの再生を今書いている端末（最後に鳴った端末）。 */
   active: boolean;
   self: boolean;
   /** 「ここで再生」の行き先にできる（player で、wave API でない）。 */
@@ -159,7 +159,7 @@ export interface ConnectStatus {
   storeResetPending: boolean;
   /** music.youtube.com のタブがつながっている（引き取り・遠隔操作を受けられる）。 */
   pageOpen: boolean;
-  /** アカウントタグの出どころ: own はページのログイン（DATASYNC_ID）、borrowed は家の最後の再生のものを借りている。 */
+  /** アカウントタグの出どころ: own はページのログイン（DATASYNC_ID）、borrowed はグループの最後の再生のものを借りている。 */
   accountTag: "own" | "borrowed" | "none";
   /** ページが知らせたログイン: unknown はまだ知らせていない（タブが無い・読み込み中）。値そのものは出さない。 */
   account: "unknown" | "logged_in" | "logged_out";
@@ -267,7 +267,7 @@ export class ConnectService {
   private async load(): Promise<void> {
     let keys = await this.store.get<StoredKeys>(StoreKeys.keys);
     if (!keys) {
-      // 新しい鍵（端末 ID が変わる）: その端末 ID で入っていた家の記録は使えないので消す
+      // 新しい鍵（端末 ID が変わる）: その端末 ID で入っていたグループの記録は使えないので消す
       this.device = await Device.generate();
       await this.store.set(StoreKeys.keys, this.device.keys);
       await this.store.delete(StoreKeys.client);
@@ -590,8 +590,8 @@ export class ConnectService {
       const household = this.client?.householdId;
       if (!household) return null;
       if (this.ownTag?.householdId === household) return this.ownTag.tag;
-      // ページがログインしていない（または、まだ知らせていない）間は、家の最後の再生のアカウントタグを借りる（wave-api と同じ）。
-      // ログインなしの YouTube Music は別のアカウントではなく、家の「スピーカー」として鳴らす
+      // ページがログインしていない（または、まだ知らせていない）間は、グループの最後の再生のアカウントタグを借りる（wave-api と同じ）。
+      // ログインなしの YouTube Music は別のアカウントではなく、グループの「スピーカー」として鳴らす
       if (typeof this.accountId !== "string") return this.client.latestCursorBody()?.cursor.accountTag ?? null;
       return null;
     },
@@ -756,7 +756,7 @@ export class ConnectService {
     const fromIndices = target.map((i) => this.tracker.indexOf(i.itemId));
     this.tracker.items = [...this.tracker.items.slice(0, current + 1), ...target];
     this.lastPushed = null;
-    // 入り切りをすぐ家に知らせる（今の作業の後に並べる）
+    // 入り切りをすぐグループに知らせる（今の作業の後に並べる）
     void this.run(() => this.pushLocal(true));
     if (fromIndices.some((from, k) => from !== current + 1 + k)) this.command({ kind: "queue_order", fromIndices });
   }
@@ -774,7 +774,7 @@ export class ConnectService {
   }
 
   /**
-   * 家の端末が出した QR の文字（wave-pair:…）で加わる。6桁を返す（家の端末に入れてもらう）。その後は加入を待つ。
+   * グループの端末が出した QR の文字（wave-pair:…）で加わる。6桁を返す（グループの端末に入れてもらう）。その後は加入を待つ。
    * ページがログイン（DATASYNC_ID）を知らせていればそのアカウントで照合し、知らせていなければログインなし（wave-accountless-v1）で照合する。
    */
   async join(offerText: string): Promise<PairingView> {
@@ -852,7 +852,7 @@ export class ConnectService {
     this.setPairing({ state: "idle" });
   }
 
-  /** この端末の家の記録を消す（家から外された・作り直された後に加わり直す）。身元の鍵は残す。 */
+  /** この端末のグループの記録を消す（グループから外された・作り直された後に加わり直す）。身元の鍵は残す。 */
   async forgetHousehold(): Promise<void> {
     this.joinToken++;
     await this.run(async () => {
@@ -915,7 +915,7 @@ export class ConnectService {
 
   /**
    * ページの再生の様子を知らせる（曲・再生/一時停止・シーク・キュー・音量・シャッフル・繰り返しが変わったとき。定期的に送ってもよい）。
-   * この端末が家の再生を書いているときだけ中継に書く。位置だけの小さな変化は書かない。
+   * この端末がグループの再生を書いているときだけ中継に書く。位置だけの小さな変化は書かない。
    */
   async publishState(state: PageState): Promise<void> {
     await this.run(async () => {
@@ -942,9 +942,9 @@ export class ConnectService {
   }
 
   /**
-   * 本人がページで再生を始めた（曲を選んだ・再生ボタンを押した）。この端末を家の再生にする（ほかの端末は止まる。後から始めた端末が優先、L-3）。
+   * 本人がページで再生を始めた（曲を選んだ・再生ボタンを押した）。この端末をグループの再生にする（ほかの端末は止まる。後から始めた端末が優先、L-3）。
    * 先に publishState で今の状態を知らせておくこと。
-   * @returns 家の再生にしたか（家に入っていない・アカウントタグが無い・家の再生が別のアカウントなら false。ページは手元だけで鳴らしてよい）
+   * @returns グループの再生にしたか（グループに入っていない・アカウントタグが無い・グループの再生が別のアカウントなら false。ページは手元だけで鳴らしてよい）
    */
   async userStartedPlayback(): Promise<boolean> {
     return this.run(async () => {
@@ -962,7 +962,7 @@ export class ConnectService {
     return this.userStartedPlayback();
   }
 
-  /** ページの再生が無くなった（キューを消した）。家の再生を書いていれば、一時停止のカーソルを置いて手元を捨てる。 */
+  /** ページの再生が無くなった（キューを消した）。グループの再生を書いていれば、一時停止のカーソルを置いて手元を捨てる。 */
   async endLocal(): Promise<void> {
     await this.run(async () => {
       await this.client.endLocal(this.effects.accountTag());
@@ -974,7 +974,7 @@ export class ConnectService {
 
   // --- ほかの端末へ ---
 
-  /** 家の端末 deviceId で再生する（今の家の再生を、その端末に引き取ってもらう）。 */
+  /** グループの端末 deviceId で再生する（今のグループの再生を、その端末に引き取ってもらう）。 */
   async transferTo(deviceId: string): Promise<boolean> {
     if (deviceId === this.device.deviceId) return this.takeOver();
     return this.run(() => this.client.requestRemoteTransfer(deviceId));
@@ -986,7 +986,7 @@ export class ConnectService {
     return this.run(() => this.client.requestTransfer());
   }
 
-  /** ページの今のキューを、家の端末 deviceId で鳴らす（ここでは鳴らさない）。 */
+  /** ページの今のキューを、グループの端末 deviceId で鳴らす（ここでは鳴らさない）。 */
   async playOn(deviceId: string): Promise<boolean> {
     return this.run(async () => {
       await this.pushLocal(true);
@@ -1108,7 +1108,7 @@ export class ConnectService {
 
   // --- 名前を知らせる ---
 
-  /** 中継につながったとき・家の端末が増えたとき・ほかの端末が新しくつながったときに、この端末の名前と種類を家に知らせる。 */
+  /** 中継につながったとき・グループの端末が増えたとき・ほかの端末が新しくつながったときに、この端末の名前と種類をグループに知らせる。 */
   private async maybeSendProfile(): Promise<void> {
     if (this.relay?.status !== "connected" || this.client.householdId === null) {
       if (this.relay?.status !== "connected") this.profileSentForMembers = -1;

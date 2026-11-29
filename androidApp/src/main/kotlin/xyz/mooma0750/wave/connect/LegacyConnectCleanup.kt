@@ -15,7 +15,7 @@ import java.security.KeyStore
  * - `pair-offer.txt`・`pair-code.txt`（filesDir）: v1 の debug の確認で書いた QR の文字と6桁（期限切れ）
  *
  * 身元の鍵（Keystore の `wave-device-identity-v1`、[DeviceIdentity]）は v2 も同じ鍵を使うので消さない。
- * `connect-pubkey.txt` も、v2 の中継の家を作り直すときに debug の `connect_info` で書き出す身元の公開鍵なので消さない。
+ * `connect-pubkey.txt` も、v2 の中継のグループを作り直すときに debug の `connect_info` で書き出す身元の公開鍵なので消さない。
  */
 object LegacyConnectCleanup {
     private const val PAIRS_FILE = "pairs.bin"

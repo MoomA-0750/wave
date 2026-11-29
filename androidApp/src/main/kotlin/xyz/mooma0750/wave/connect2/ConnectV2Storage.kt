@@ -78,7 +78,7 @@ class ConnectV2Storage(
         }
     }
 
-    /** 読めなくなった保存とその鍵を捨てる（家に加わり直す）。 */
+    /** 読めなくなった保存とその鍵を捨てる（グループに加わり直す）。 */
     @Synchronized
     fun reset() {
         atomic.delete()

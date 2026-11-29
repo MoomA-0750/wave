@@ -47,16 +47,16 @@ class DocSealerTest {
         val other = seal()
         val swapped = doc.recipients.map { r -> if (r.deviceId == b.deviceId) other.recipients.first { it.deviceId == b.deviceId } else r }
         assertEquals(DocOpen.Rejected("signature"), DocSealer.open(doc.copy(recipients = swapped), chain, b))
-        // 家の外の端末が書いた（署名者を家の端末と名乗っても、署名が合わない）
+        // グループの外の端末が書いた（署名者をグループの端末と名乗っても、署名が合わない）
         val outsider = TestDevice()
         val outsiderDoc = runCatching { seal(signer = outsider) }
-        assertTrue(outsiderDoc.isFailure, "家の外の端末で封じられた")
+        assertTrue(outsiderDoc.isFailure, "グループの外の端末で封じられた")
         val forgedWriter = doc.copy(signature = seal(signer = b).signature)
         assertEquals(DocOpen.Rejected("signature"), DocSealer.open(forgedWriter, chain, b))
         // controller はカーソル・キューを書けない。命令は書ける
         assertEquals(DocOpen.Rejected("role"), DocSealer.open(seal(signer = pc), chain, a))
         assertIs<DocOpen.Ok>(DocSealer.open(seal(signer = pc, kind = DocKind.Command), chain, a))
-        // 別の家
+        // 別のグループ
         val otherHousehold = listOf(MemberChain.genesis(b, b.keys)).verified()
         assertEquals(DocOpen.Rejected("household"), DocSealer.open(doc, otherHousehold, b))
     }

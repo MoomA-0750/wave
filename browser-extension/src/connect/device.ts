@@ -48,7 +48,7 @@ export class Device implements DeviceSigner, KxOpener {
     return ecdh(this.keys.kx.privateKey, peer);
   }
 
-  /** 家に加わるときの鍵の記述。 */
+  /** グループに加わるときの鍵の記述。 */
   memberKeys(role: Role): Promise<MemberKeys> {
     return memberKeysOf(this, this.kxPub, role);
   }

@@ -65,8 +65,8 @@ public sealed class ConnectService
 
     private Dictionary<string, string> labels = new();
 
-    /// <summary>家の端末の種類（端末が知らせてきたもの。表示の絵だけ）。</summary>
-    /// <summary>家の端末の種類（表示の絵だけ）。相手は中継につながったときにしか知らせないので、名前と同じくファイルに覚える。</summary>
+    /// <summary>グループの端末の種類（端末が知らせてきたもの。表示の絵だけ）。</summary>
+    /// <summary>グループの端末の種類（表示の絵だけ）。相手は中継につながったときにしか知らせないので、名前と同じくファイルに覚える。</summary>
     private Dictionary<string, string> kinds = new();
     private readonly string kindsPath = Path.Combine(AppPaths.Data, "connect-v2-kinds.json");
 
@@ -113,7 +113,7 @@ public sealed class ConnectService
         AppPaths.Log($"connect-v2 keys state={state}");
         if (state == DeviceKeys.LoadState.Created)
         {
-            // 新しい鍵（端末 ID が変わる）: 前の取り出せる鍵のファイルと、その端末 ID で入っていた家の記録は使えないので消す（加入し直す）
+            // 新しい鍵（端末 ID が変わる）: 前の取り出せる鍵のファイルと、その端末 ID で入っていたグループの記録は使えないので消す（加入し直す）
             DeviceKeys.DeleteLegacyFile(Path.Combine(AppPaths.Data, "connect-keys.bin"));
             try
             {
@@ -132,7 +132,7 @@ public sealed class ConnectService
         Relay = new RelayConnection(relayUrl, relayHost, device.IdentityPub, device.Sign, Deliver, () => Post(() => client?.OnDisconnected()));
         Relay.StatusChanged += _ => Post(RefreshInfo);
         Post(Load);
-        // RSS の登録と聴いたところを、家の端末の間で合わせる（ADR-0013）
+        // RSS の登録と聴いたところを、グループの端末の間で合わせる（ADR-0013）
         AppServices.FeedLibrary.Changed += _ => Post(OnFeedLibraryChanged);
         player.QueueChanged += OnQueueChanged;
         player.CursorChanged += OnCursorChanged;
@@ -220,7 +220,7 @@ public sealed class ConnectService
                 await Task.Delay(TickMs);
             }
         });
-        // PC は画面がある間ずっと中継につなぐ（家に入っていなければ、中継は認証で断る）
+        // PC は画面がある間ずっと中継につなぐ（グループに入っていなければ、中継は認証で断る）
         Relay.Acquire();
         // スリープから戻った・ネットにつながり直したら、つなぎ直しの待ちを捨てて、生きているかをすぐ確かめる（docs/decisions.md 2026-11-14）
         var relay = Relay;
@@ -445,7 +445,7 @@ public sealed class ConnectService
     private HashSet<string> profileSeenOnline = new();
     private RelayStatus lastRelayStatus = RelayStatus.Disconnected;
 
-    /// <summary>中継につながったとき・家の端末が増えたときに、この PC の名前を家に知らせる（作業スレッドで）。</summary>
+    /// <summary>中継につながったとき・グループの端末が増えたときに、この PC の名前をグループに知らせる（作業スレッドで）。</summary>
     private void MaybeSendProfile(ConnectClient? engine)
     {
         var status = Relay?.Status ?? RelayStatus.Disconnected;
@@ -503,11 +503,11 @@ public sealed class ConnectService
         });
     }
 
-    /// <summary>前に合わせた家の最新の再生（同じ状態で置き直さない）。</summary>
+    /// <summary>前に合わせたグループの最新の再生（同じ状態で置き直さない）。</summary>
     private string? stagedKey;
 
     /// <summary>
-    /// エンジンのスレッドで: この端末が鳴らしていない間、手元のキューと位置を、家で最後に鳴った端末の再生（同じアカウント）に合わせておく
+    /// エンジンのスレッドで: この端末が鳴らしていない間、手元のキューと位置を、グループで最後に鳴った端末の再生（同じアカウント）に合わせておく
     /// （Android の stageLatest と同じ）。play なら（本人が手元で再生を押した直後）、今の位置まで合わせて鳴らす（この後 claim する）。
     /// </summary>
     private void StageLatest(ConnectClient engine, bool play)
@@ -857,7 +857,7 @@ public sealed class ConnectService
                 ClaimLocal(engine);
                 break;
             case PlayButtonPolicy.Decision.SyncAndClaim:
-                // 家で最後に鳴った再生（今ほかの端末で鳴っていれば、その位置）に合わせてから、この端末の再生にする
+                // グループで最後に鳴った再生（今ほかの端末で鳴っていれば、その位置）に合わせてから、この端末の再生にする
                 StageLatest(engine, play: true);
                 ClaimLocal(engine);
                 break;
@@ -1076,7 +1076,7 @@ public sealed class ConnectService
 
     public void AcceptStoreReset() => Post(() => client?.AcceptStoreReset());
 
-    /// <summary>起動時の設定の鍵の端末で、家を作る（家が無いときだけ中継が受ける）。</summary>
+    /// <summary>起動時の設定の鍵の端末で、グループを作る（グループが無いときだけ中継が受ける）。</summary>
     public void CreateHousehold() => Post(() =>
     {
         if (client is not { } engine || engine.HouseholdId is not null || keys is null) return;
@@ -1088,7 +1088,7 @@ public sealed class ConnectService
         AppPaths.Log($"connect-v2 household create sent={sent}");
     });
 
-    /// <summary>家から外された端末で、本人が押したら、この端末の家の記録を消す。</summary>
+    /// <summary>グループから外された端末で、本人が押したら、この端末のグループの記録を消す。</summary>
     public void ForgetHousehold() => Post(() =>
     {
         client?.ClearLocal();
@@ -1107,9 +1107,9 @@ public sealed class ConnectService
         AppPaths.Log("connect-v2 household forgotten");
     });
 
-    /// <summary>家から他の端末を外す。@return 外したか</summary>
+    /// <summary>グループから他の端末を外す。@return 外したか</summary>
     /// <summary>
-    /// 家の wave-api にログインを渡す（ADR-0015）。本人が確かめて押したときだけ呼ぶ。宛先の鍵にだけ包む。
+    /// グループの wave-api にログインを渡す（ADR-0015）。本人が確かめて押したときだけ呼ぶ。宛先の鍵にだけ包む。
     /// </summary>
     /// <returns>送ったか（届いたかは分からない）。ログインしていなければ false</returns>
     public async Task<bool> GrantLoginAsync(string deviceId)
@@ -1122,7 +1122,7 @@ public sealed class ConnectService
         return sent;
     }
 
-    /// <summary>開発用: 家の端末（表示名）の種類を覚え直す（wave-api の行を、wave-api が加わる前に確かめる）。</summary>
+    /// <summary>開発用: グループの端末（表示名）の種類を覚え直す（wave-api の行を、wave-api が加わる前に確かめる）。</summary>
     public void DebugSetKind(string label, string kind) => Post(() =>
     {
         if (Members.FirstOrDefault(m => m.Label == label) is not { } member) return;
@@ -1161,7 +1161,7 @@ public sealed class ConnectService
         return false;
     }
 
-    // --- 加入（A: 家の端末が QR を出す、B: 加わる端末が文字列を貼る） ---
+    // --- 加入（A: グループの端末が QR を出す、B: 加わる端末が文字列を貼る） ---
 
     private string DeviceName => Environment.MachineName.Length > 0 ? Environment.MachineName : "Windows PC";
 
@@ -1177,7 +1177,7 @@ public sealed class ConnectService
 
     public void EnterCode(string code) => codes?.Writer.TryWrite(code);
 
-    /// <summary>A: 家の端末として、加わる端末に QR（と文字列）を出す。</summary>
+    /// <summary>A: グループの端末として、加わる端末に QR（と文字列）を出す。</summary>
     public void StartOffer()
     {
         CancelPairing();
@@ -1188,7 +1188,7 @@ public sealed class ConnectService
         _ = RunPairingAsync(() => RunOfferAsync(entered, cancel.Token), cancel.Token);
     }
 
-    /// <summary>B: 家の端末が出した文字列（wave-pair:…）で加わる。</summary>
+    /// <summary>B: グループの端末が出した文字列（wave-pair:…）で加わる。</summary>
     public void Accept(string offerText)
     {
         CancelPairing();
@@ -1369,7 +1369,7 @@ public sealed class ConnectService
         }
     }
 
-    /// <summary>A: 6桁の照合の後、B を家に加える。</summary>
+    /// <summary>A: 6桁の照合の後、B をグループに加える。</summary>
     private async Task<bool> AddMemberAsync(string memberKeysJson, byte[] peerPublicKey)
     {
         var prepared = await OnEngine<(ChainRecord? Record, string? MemberId)?>(() =>
@@ -1381,7 +1381,7 @@ public sealed class ConnectService
             // 保存を作り直した端末が同じ鍵で加わり直す: 既にいるので追記しない
             if (chain.Members.TryGetValue(member.DeviceId, out var existing) && existing.Keys.KxPub == member.KxPub) return (null, member.DeviceId);
             var record = MemberChain.Add(keys!, chain, member);
-            // 積む前に、鎖として通ることを確かめる（相手の kx の署名が壊れていると、家の全端末がその鎖を拒んで止まる）
+            // 積む前に、鎖として通ることを確かめる（相手の kx の署名が壊れていると、グループの全端末がその鎖を拒んで止まる）
             if (client!.VerifiedRecords() is not { } records || MemberChain.Verify([.. records, record]) is not ChainVerification.Ok) return null;
             return (record, member.DeviceId);
         });
@@ -1470,7 +1470,7 @@ public sealed class ConnectService
                     outcome = new ClientEvent.Joined();
                     break;
                 }
-                // 家に入れてもらったら、つなぎ直して鎖を取る（認証は中継の鎖の今の端末で行う）
+                // グループに入れてもらったら、つなぎ直して鎖を取る（認証は中継の鎖の今の端末で行う）
                 relay.Reconnect();
                 var finished = await Task.WhenAny(waiter.Task, Task.Delay(wait, cancel));
                 cancel.ThrowIfCancellationRequested();

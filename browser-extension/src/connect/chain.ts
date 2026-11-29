@@ -115,7 +115,7 @@ export async function recordHash(record: ChainRecord): Promise<string> {
   return b64(await sha256(canonicalRecord(record)));
 }
 
-/** この端末が家に加わるときの鍵の記述（kx を身元鍵で自己署名する）。 */
+/** この端末がグループに加わるときの鍵の記述（kx を身元鍵で自己署名する）。 */
 export async function memberKeysOf(signer: DeviceSigner, kxPub: EcPublicKey, role: Role): Promise<MemberKeys> {
   const kx = serializePublicKey(kxPub);
   const signature = await signer.sign(KX_LABEL, kxMessage(signer.deviceId, kx, role));

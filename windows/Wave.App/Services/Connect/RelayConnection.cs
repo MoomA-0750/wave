@@ -14,7 +14,7 @@ public enum RelayStatus
     /// <summary>名前を解決できない（Tailscale につながっていない）。</summary>
     TailnetUnreachable,
 
-    /// <summary>中継に届くが、この端末は家に入っていない（認証で断られた・外された）。</summary>
+    /// <summary>中継に届くが、この端末はグループに入っていない（認証で断られた・外された）。</summary>
     NotMember,
     Failed,
 }
@@ -85,7 +85,7 @@ public sealed class RelayConnection
         }
     }
 
-    /// <summary>断られた（家に入っていなかった）後に、つなぎ直す（加入の後）。</summary>
+    /// <summary>断られた（グループに入っていなかった）後に、つなぎ直す（加入の後）。</summary>
     public void Reconnect()
     {
         lock (gate)
@@ -109,7 +109,7 @@ public sealed class RelayConnection
         }
     }
 
-    /// <summary>つないでいてもつなぎ直す（家の記録を消した後に、新しい家の welcome を受け取る）。</summary>
+    /// <summary>つないでいてもつなぎ直す（グループの記録を消した後に、新しいグループの welcome を受け取る）。</summary>
     public void Restart()
     {
         lock (gate)
@@ -157,7 +157,7 @@ public sealed class RelayConnection
         }
     }
 
-    /// <summary>家に入っていない端末から、加入の第1手を送って返事を待つ（/v2/pair、認証なし）。届かなければ null。</summary>
+    /// <summary>グループに入っていない端末から、加入の第1手を送って返事を待つ（/v2/pair、認証なし）。届かなければ null。</summary>
     public async Task<string?> PairAsync(string pairHelloInJson)
     {
         using var ws = new ClientWebSocket();

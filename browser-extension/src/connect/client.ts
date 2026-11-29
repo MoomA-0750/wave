@@ -66,9 +66,9 @@ export type ClientEvent =
   | { type: "transfer_failed"; reason: string }
   | { type: "transfer_completed"; from: string }
   | { type: "server_error"; code: string }
-  /** 家に入った。 */
+  /** グループに入った。 */
   | { type: "joined" }
-  /** 家の端末が表示名を知らせてきた。 */
+  /** グループの端末が表示名を知らせてきた。 */
   | { type: "profile"; deviceId: string; name: string; kind: string | null };
 
 /** 手元の再生の、カーソルに入れる値。capturedAtMs は positionMs を取った時刻（nowMs と同じ単調時計）。 */
@@ -175,7 +175,7 @@ export class ConnectClient {
   private serverActive: string | null = null;
   private pendingOwner: string | null = null;
   private claimOrders = new Map<string, number>();
-  /** 中継につながっている家の端末（表示と D-9 の判断だけに使い、止まる根拠にしない）。 */
+  /** 中継につながっているグループの端末（表示と D-9 の判断だけに使い、止まる根拠にしない）。 */
   online = new Set<string>();
   private welcomed = false;
   private deferredEvidence: Evidence[] = [];
@@ -258,7 +258,7 @@ export class ConnectClient {
     return this.retreated;
   }
 
-  /** 検証した家の ID。家に入っていなければ null。 */
+  /** 検証したグループの ID。グループに入っていなければ null。 */
   get householdId(): string | null {
     return this.chain?.householdId ?? null;
   }
@@ -308,7 +308,7 @@ export class ConnectClient {
     return writerOf(cursor) !== this.signer.deviceId && cursor.body.playing && cursor.body.accountTag === tag && this.online.has(writerOf(cursor));
   }
 
-  /** A 側: Confirm に入れる床（家に入っていなければ null）。 */
+  /** A 側: Confirm に入れる床（グループに入っていなければ null）。 */
   currentJoinInfo(): JoinInfo | null {
     const current = this.chain;
     if (current === null || this.storeId === null) return null;
@@ -322,7 +322,7 @@ export class ConnectClient {
     };
   }
 
-  /** B 側: 加入を待つ。次に受ける鎖が、この家の ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。 */
+  /** B 側: 加入を待つ。次に受ける鎖が、このグループの ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。 */
   expectJoin(info: JoinInfo, inviterDeviceId: string): void {
     if (this.chain !== null) return;
     this.expectedJoin = { info, inviter: inviterDeviceId };
@@ -389,7 +389,7 @@ export class ConnectClient {
     this.welcomed = false;
   }
 
-  /** 家を作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる（試験の相手が使う）。 */
+  /** グループを作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる（試験の相手が使う）。 */
   beginCreateHousehold(): void {
     if (this.chain !== null) return;
     this.creatingHousehold = true;
@@ -397,7 +397,7 @@ export class ConnectClient {
     this.persist();
   }
 
-  /** 加入の待ちをやめた。後でつながったときに、黙って家に入らない。 */
+  /** 加入の待ちをやめた。後でつながったときに、黙ってグループに入らない。 */
   cancelJoin(): void {
     if (this.chain !== null || this.expectedJoin === null) return;
     this.expectedJoin = null;
@@ -542,7 +542,7 @@ export class ConnectClient {
         const joining = this.chain === null;
         if (joining) {
           if (join) {
-            // 加入: 家の ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
+            // 加入: グループの ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
             if (verified.householdId !== join.info.householdId) {
               this.effects.event({ type: "chain_forked" });
               return;
@@ -561,7 +561,7 @@ export class ConnectClient {
           } else if (this.creatingHousehold && candidate[0]!.target?.deviceId === this.signer.deviceId && candidate[0]!.type === "genesis") {
             this.creatingHousehold = false;
           } else {
-            // 加入も家を作るのも待っていない: 中継が勝手に作った家を信じない（D-12）
+            // 加入もグループを作るのも待っていない: 中継が勝手に作ったグループを信じない（D-12）
             this.effects.event({ type: "chain_invalid", reason: "unexpected_household" });
             return;
           }
@@ -906,7 +906,7 @@ export class ConnectClient {
       this.startWaitingForTag = true;
       return false;
     }
-    // 家の最新の再生が別のアカウントなら、claim しない
+    // グループの最新の再生が別のアカウントなら、claim しない
     const latest = this.latestCursor;
     if (latest && writerOf(latest) !== this.signer.deviceId && latest.body.accountTag !== tag) return false;
     this.retreated = false;
@@ -973,7 +973,7 @@ export class ConnectClient {
     return this.requestTransferInner(false);
   }
 
-  /** 家の端末 target に「ここで再生（引き取り）」を頼む。 */
+  /** グループの端末 target に「ここで再生（引き取り）」を頼む。 */
   async requestRemoteTransfer(target: string): Promise<boolean> {
     if (this.pendingStoreId !== null || target === this.signer.deviceId) return false;
     const current = this.chain;
@@ -998,7 +998,7 @@ export class ConnectClient {
     return this.send({ op: "control", doc: await this.sealCommand(current, command) });
   }
 
-  /** 手元のキューで家の再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう。 */
+  /** 手元のキューでグループの再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう。 */
   async playOn(target: string): Promise<boolean> {
     if (target === this.signer.deviceId) return false;
     if (!(await this.userStartedPlayback())) return false;
@@ -1017,7 +1017,7 @@ export class ConnectClient {
     await this.requestRemoteTransfer(waiting.target);
   }
 
-  /** この端末の表示名を家のほかの端末に知らせる。名前は 64 文字（UTF-16 の符号単位）まで。 */
+  /** この端末の表示名をグループのほかの端末に知らせる。名前は 64 文字（UTF-16 の符号単位）まで。 */
   async sendProfile(name: string, kind: string | null): Promise<boolean> {
     const current = this.chain;
     if (!current || !current.members.has(this.signer.deviceId)) return false;
@@ -1248,7 +1248,7 @@ export class ConnectClient {
     const command = body;
     if (!this.acceptCommand(command, header, current)) return;
     if (command.action === "transfer") {
-      // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていた家の最新のカーソルが自分の見ているものに近いときだけ
+      // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていたグループの最新のカーソルが自分の見ているものに近いときだけ
       const latest = this.latestCursor;
       if (this.isWriter || !latest) return;
       if (command.basedOnVersion > latest.stored.version || latest.stored.version - command.basedOnVersion > MAX_CONTROL_LAG) return;

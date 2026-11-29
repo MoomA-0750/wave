@@ -31,7 +31,7 @@ data class DeviceView(
     val name: String,
     val kind: String?,
     val online: Boolean,
-    /** 家の最後の再生を書いた端末（鳴っているとは限らない。isPlaying を見る）。 */
+    /** グループの最後の再生を書いた端末（鳴っているとは限らない。isPlaying を見る）。 */
     val active: Boolean,
     /** wave-api 自身。行き先には選べない。 */
     val self: Boolean = false,
@@ -39,7 +39,7 @@ data class DeviceView(
 
 @Serializable
 data class PlaybackView(
-    /** wave-api が家に入っている。 */
+    /** wave-api がグループに入っている。 */
     val joined: Boolean,
     /** wave-api にログインが渡されている（プレイリスト・検索・鳴らす・キューに足すに要る）。 */
     val loggedIn: Boolean,
@@ -75,7 +75,7 @@ data class ErrorView(
     val error: String,
 )
 
-/** 家の状態から応答を組み立てる（ConnectClient に依らない純粋な関数。テストで確かめる）。 */
+/** グループの状態から応答を組み立てる（ConnectClient に依らない純粋な関数。テストで確かめる）。 */
 object Views {
     val json =
         Json {
@@ -176,8 +176,8 @@ object Views {
     }
 
     /**
-     * 「鳴らす」の行き先。指定があればそれ（家の player で、自分でなく、中継につながっている）、
-     * 無ければ家の最後の再生を書いた端末（つながっているとき）。どれも無ければ null。
+     * 「鳴らす」の行き先。指定があればそれ（グループの player で、自分でなく、中継につながっている）、
+     * 無ければグループの最後の再生を書いた端末（つながっているとき）。どれも無ければ null。
      */
     fun target(
         requested: String?,
@@ -188,7 +188,7 @@ object Views {
     ): String? {
         fun usable(id: String?) = id != null && id != self && id in players && id in online
         if (requested != null) return requested.takeIf(::usable)
-        // 最後に鳴った端末がつながっていなければ（wave-api を起動し直して覚えていないときも）、つながっている家の端末のどれか
+        // 最後に鳴った端末がつながっていなければ（wave-api を起動し直して覚えていないときも）、つながっているグループの端末のどれか
         return lastWriter.takeIf(::usable) ?: players.sorted().firstOrNull(::usable)
     }
 }

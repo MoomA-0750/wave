@@ -43,7 +43,7 @@ final class FeedStore {
 
     func unsubscribe(_ feedUrl: String) { change(state.unsubscribe(feedUrl, atMs: Int64(Date().timeIntervalSince1970 * 1000))) }
 
-    // MARK: 家の端末の間で合わせる（ADR-0013。Android の WaveApplication と同じ間隔）
+    // MARK: グループの端末の間で合わせる（ADR-0013。Android の WaveApplication と同じ間隔）
 
     /// 聴いたところだけが変わったときは、この間隔に1回まで書く（再生中は15秒ごとに変わる）。
     private static let positionsEveryMs: Int64 = 30_000

@@ -59,7 +59,7 @@ class RelayLink(
         setStatus(Status.Disconnected)
     }
 
-    /** つなぎ直す（家に加えてもらった後、鎖を取り直す）。 */
+    /** つなぎ直す（グループに加えてもらった後、鎖を取り直す）。 */
     @Synchronized
     fun restart() {
         val closing = socket
@@ -82,7 +82,7 @@ class RelayLink(
         onStatus(next)
     }
 
-    /** 家に入っていない端末から、加入の第1手を送って Confirm を待つ（/v2/pair、認証なし）。 */
+    /** グループに入っていない端末から、加入の第1手を送って Confirm を待つ（/v2/pair、認証なし）。 */
     suspend fun pair(
         token: String,
         hello: JsonElement,
@@ -201,7 +201,7 @@ class RelayLink(
         setStatus(next)
         deliverLost()
         if (!wanted || next == Status.Removed) return
-        // 家に入っていない（加えてもらう前）も、間を空けてつなぎ直す（加入を待っている間に加えてもらえる）
+        // グループに入っていない（加えてもらう前）も、間を空けてつなぎ直す（加入を待っている間に加えてもらえる）
         val wait = (RECONNECT_DELAY_MS shl failedAttempts.coerceAtMost(4)).coerceAtMost(MAX_RECONNECT_DELAY_MS)
         failedAttempts++
         reconnectJob =

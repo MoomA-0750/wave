@@ -240,7 +240,7 @@ class RelayV2ServerTest {
                     sendMessage(RelayV2.PairHelloIn(b64.encodeToString(token), kotlinx.serialization.json.JsonPrimitive("again")))
                     assertEquals("no_pairing", assertIs<RelayV2.Error>(receiveMessage()).code)
                 }
-                // 家の外の端末は pairing_open を開けない（接続できないので）。大きすぎるフレームは断る
+                // グループの外の端末は pairing_open を開けない（接続できないので）。大きすぎるフレームは断る
                 sendMessage(RelayV2.StateGet)
                 send(Frame.Text("x".repeat(RelayV2.MAX_FRAME_CHARS + 10)))
                 assertEquals("too_large", expect<RelayV2.Error>().code)
@@ -256,7 +256,7 @@ class RelayV2ServerTest {
                 val challenge = assertIs<RelayV2.Challenge>(receiveMessage())
                 val nonce = Base64.getUrlDecoder().decode(challenge.nonce)
                 sendMessage(RelayV2.Auth(b.publicKeyB64, Base64.getUrlEncoder().withoutPadding().encodeToString(b.sign(RelayV2.AUTH_LABEL, WaveCrypto.lengthPrefixed(host.encodeToByteArray(), nonce)))))
-                assertTrue(runCatching { receiveMessage() }.isFailure, "家が無いのに起動時の設定の鍵でない端末を受けた")
+                assertTrue(runCatching { receiveMessage() }.isFailure, "グループが無いのに起動時の設定の鍵でない端末を受けた")
             }
             client.webSocket("/v2/connect") {
                 receiveMessage()

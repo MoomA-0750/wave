@@ -87,7 +87,7 @@ public enum Pairing {
         var deviceName: String
         var accountHmac: String
 
-        /// Connect v2: B の家の鍵の記述（MemberKeys の JSON）。sigB の対象に入る。
+        /// Connect v2: B のグループの鍵の記述（MemberKeys の JSON）。sigB の対象に入る。
         var `extension`: String?
 
         func toJSON() -> JSON {
@@ -109,7 +109,7 @@ public enum Pairing {
         var deviceName: String
         var accountHmac: String
 
-        /// Connect v2: 家の ID・一覧の頭・storeId・版の床（秘密を入れない）。sigA の対象に入る。
+        /// Connect v2: グループの ID・一覧の頭・storeId・版の床（秘密を入れない）。sigA の対象に入る。
         var `extension`: String?
 
         func toJSON() -> JSON {
@@ -326,7 +326,7 @@ public enum Pairing {
 
         /// - Parameters:
         ///   - offer: decodeOffer を通したもの（通していなければ投げる）
-        ///   - helloExtension: Connect v2: Hello に入れる拡張（B の家の鍵の記述）
+        ///   - helloExtension: Connect v2: Hello に入れる拡張（B のグループの鍵の記述）
         public convenience init(offer: Offer, identity: DeviceSigner, deviceName: String, accountId: String?, helloExtension: String? = nil) throws {
             try self.init(
                 offer: offer, identity: identity, deviceName: deviceName, accountId: accountId, helloExtension: helloExtension,

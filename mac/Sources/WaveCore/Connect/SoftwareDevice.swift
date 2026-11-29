@@ -34,7 +34,7 @@ public final class SoftwareDevice: DeviceSigner, KxOpener, @unchecked Sendable {
 
     public func dh(_ peer: EcPublicKey) throws -> Data { try WaveCrypto.ecdh(kx, peer) }
 
-    /// 家に加わるときの鍵の記述。
+    /// グループに加わるときの鍵の記述。
     public func memberKeys(role: Role) throws -> MemberKeys { try MemberChain.memberKeys(signer: self, kxPub: kxPub, role: role) }
 
     /// PKCS#8（公開鍵の入っていない形も）の署名鍵。

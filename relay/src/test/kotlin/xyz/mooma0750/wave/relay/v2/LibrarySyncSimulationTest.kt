@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** ライブラリの同期（ADR-0013）を、本物の家の状態と ConnectClient でつないで確かめる。 */
+/** ライブラリの同期（ADR-0013）を、本物のグループの状態と ConnectClient でつないで確かめる。 */
 class LibrarySyncSimulationTest {
     private var now = 1_000_000L
     private lateinit var relay: FakeRelay

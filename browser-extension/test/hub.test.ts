@@ -62,7 +62,7 @@ test("ページがつながると今の値が届き、hello の版と ping を�
   service.dispose();
 });
 
-test("家に入っていなくても、状態・再生の開始・アカウントは受けて、家の再生にはしない", async () => {
+test("グループに入っていなくても、状態・再生の開始・アカウントは受けて、グループの再生にはしない", async () => {
   const { service, hub } = await setup();
   const page = new FakePort();
   hub.addPage(page);
@@ -71,7 +71,7 @@ test("家に入っていなくても、状態・再生の開始・アカウン�
   page.send({ type: "state", id: 2, state: { queue: [{ videoId: "aaaaaaaaaaA", title: "A" }], index: 0, positionMs: 0, playing: true } });
   assert.equal((await page.result(2)).ok, true);
   page.send({ type: "user_started", id: 3 });
-  assert.equal((await page.result(3)).ok, false, "家に入っていないので家の再生にしない");
+  assert.equal((await page.result(3)).ok, false, "グループに入っていないのでグループの再生にしない");
   page.send({ type: "take_over", id: 4 });
   assert.equal((await page.result(4)).ok, false);
   page.send({ type: "remote_control", action: "pause", id: 5 });

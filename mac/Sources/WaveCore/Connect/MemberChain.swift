@@ -76,7 +76,7 @@ public enum MemberChain {
         }
     }
 
-    /// この端末が家に加わるときの鍵の記述（kx を身元鍵で自己署名する）。
+    /// この端末がグループに加わるときの鍵の記述（kx を身元鍵で自己署名する）。
     public static func memberKeys(signer: DeviceSigner, kxPub: EcPublicKey, role: Role) throws -> MemberKeys {
         let kx = Hpke.serializePublicKey(kxPub)
         let signature = try signer.sign(label: kxLabel, message: kxMessage(signer.deviceId, kx, role))

@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * RFC 9180 HPKE の base モード、`DHKEM(P-256, HKDF-SHA256)`・`HKDF-SHA256`・`AES-128-GCM`（Phase 6b、決定 L-7）。
- * 付録 A.3 のテストベクタで確かめる。書き込みごとの内容鍵を、家の端末それぞれの受け取りの鍵（kx）へ包むのに使う。
+ * 付録 A.3 のテストベクタで確かめる。書き込みごとの内容鍵を、グループの端末それぞれの受け取りの鍵（kx）へ包むのに使う。
  *
  * 受け手の DH は関数で受ける（Android では Keystore の kx 鍵で ECDH する。鍵の値はアプリに出ない）。
  * 公開鍵の送る形は非圧縮 SEC1（65バイト）。受け取った点は正規形と曲線上の点を確かめる（WaveCrypto.decodePublicKey）。

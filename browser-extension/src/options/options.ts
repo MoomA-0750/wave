@@ -1,4 +1,4 @@
-// 設定の画面（ツールバーの小窓と、拡張の設定の両方）。中継の宛先・端末名、QR の文字での加入、家の端末の一覧を扱う。
+// 設定の画面（ツールバーの小窓と、拡張の設定の両方）。中継の宛先・端末名、QR の文字での加入、グループの端末の一覧を扱う。
 // 開いている間は背景と Port でつながり（その間は中継につなぐ）、背景からの出来事で表示を描き直す。
 
 import { ext } from "../shared/browser.ts";
@@ -38,14 +38,14 @@ const relayLabels: Record<string, string> = {
   connected: "中継につながっています",
   connecting: "中継につないでいます…",
   disconnected: "中継につないでいません",
-  not_member: "中継に届きますが、この端末はまだ家に入っていません",
+  not_member: "中継に届きますが、この端末はまだグループに入っていません",
   failed: "中継につながりません（宛先と Tailscale を確かめてください）",
 };
 
 const pairingReasons: Record<string, string> = {
   not_configured: "先に中継の宛先を保存してください",
   account_unknown: "先に music.youtube.com のタブを開き、読み込み終わってから加わってください（ログインしていればそのアカウントで加わります）",
-  already_joined: "この端末はもう家に入っています",
+  already_joined: "この端末はもうグループに入っています",
   not_wave_pair: "wave の連携の文字ではありません",
   relay_unreachable: "中継につながりませんでした",
   peer_not_waiting: "相手が待っていません。相手でもう一度「端末を追加」を押してください",
@@ -60,7 +60,7 @@ const pairingReasons: Record<string, string> = {
 function renderStatus(): void {
   if (!status) return;
   const parts = [status.configured ? relayLabels[status.relay] ?? status.relay : "中継の宛先が設定されていません"];
-  if (status.joined) parts.push(status.isWriter ? "このタブで家の再生を鳴らしています" : "家に入っています");
+  if (status.joined) parts.push(status.isWriter ? "このタブでグループの再生を鳴らしています" : "グループに入っています");
   if (status.joined && !status.pageOpen) parts.push("music.youtube.com のタブを開くと、このブラウザで鳴らせます");
   else if (status.joined && status.accountTag === "none") parts.push("YouTube Music のログインを確かめられません");
   $("status").textContent = parts.join("。");
@@ -82,7 +82,7 @@ function renderPairing(view: PairingView): void {
       : view.state === "show_code"
         ? "相手が加えるのを待っています…"
         : view.state === "joined"
-          ? `家に加わりました${view.peerName ? `（${view.peerName}）` : ""}`
+          ? `グループに加わりました${view.peerName ? `（${view.peerName}）` : ""}`
           : view.state === "failed"
             ? (pairingReasons[view.reason] ?? "加われませんでした")
             : "";
@@ -190,9 +190,9 @@ $("cancel-join").onclick = () => void request({ type: "cancel_join" });
 $("accept-reset").onclick = () => void request({ type: "accept_store_reset" });
 
 $("forget").onclick = async () => {
-  if (!confirm("この端末の家の記録を消します。もう一度加わるには、家の端末で「端末を追加」からやり直します。消しますか？")) return;
+  if (!confirm("この端末のグループの記録を消します。もう一度加わるには、グループの端末で「端末を追加」からやり直します。消しますか？")) return;
   await request({ type: "forget" });
-  $("settings-message").textContent = "家の記録を消しました";
+  $("settings-message").textContent = "グループの記録を消しました";
 };
 
 void load();

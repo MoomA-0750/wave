@@ -4,7 +4,7 @@ Windows 版の wave は、動いている間、同じ PC のほかのアプリ�
 形は [wave-api](wave-api.md) と同じなので、つなぐ側はどちらにもつなげる。作りの理由は [decisions.md](decisions.md) の 2026-10-22「PC の wave に同じ PC のほかのアプリ向けの口を開ける」。
 
 - 操作は、wave の画面で同じことをしたのと同じ手順で行う。ほかの端末で鳴っていればその端末への命令になり、曲を選べばその端末で鳴る（画面で曲を選んだときと同じ）
-- ログインは PC の wave のものを使う。つなぐ側にログインや家の鍵を渡すことはない
+- ログインは PC の wave のものを使う。つなぐ側にログインやグループの鍵を渡すことはない
 - 設定は無い（wave が動いていれば開いている）
 
 ## つなぎ方
@@ -27,10 +27,10 @@ Windows 版の wave は、動いている間、同じ PC のほかのアプリ�
 
 | | wave-api | PC の wave |
 |---|---|---|
-| `GET /v1/devices` の `self` | wave-api 自身（行き先に選べない） | この PC（行き先に選べる）。家の連携を使っていなければ、この PC だけ（ID は `this-pc`） |
+| `GET /v1/devices` の `self` | wave-api 自身（行き先に選べない） | この PC（行き先に選べる）。グループの連携を使っていなければ、この PC だけ（ID は `this-pc`） |
 | `POST /v1/transfer` | ほかの端末へ移す | この PC の ID なら、ほかの端末で鳴っている再生をこの PC に引き取る |
 | `POST /v1/play` の `deviceId` | 行き先 | 見ない。行き先は画面で曲を選んだときと同じ（ほかの端末で鳴っていればその端末、無ければこの PC）。答えの `deviceId` は鳴らす前に決めた行き先 |
-| `GET /v1/playback` の `joined` | wave-api が家に入っている | この PC の wave が家に入っている |
+| `GET /v1/playback` の `joined` | wave-api がグループに入っている | この PC の wave がグループに入っている |
 | `GET /v1/playback` の `volumePercent` | 鳴っている端末の音量 | 同じ（この PC の wave の音量か、映している PC の音量。スマホで鳴っていれば null） |
 | `POST /v1/control` の `volume` | | スマホで鳴っている間は `409 not_sent`（画面の音量のつまみが灰色のときと同じ） |
 

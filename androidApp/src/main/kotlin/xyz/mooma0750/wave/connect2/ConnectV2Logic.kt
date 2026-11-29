@@ -8,7 +8,7 @@ import xyz.mooma0750.wave.handoff.crypto.WaveCrypto
 import xyz.mooma0750.wave.handoff.v2.CursorBody
 import java.util.Base64
 
-/** 家ごとのアカウントタグ（D-3）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url（詰め物なし）で。値はログに出さない。 */
+/** グループごとのアカウントタグ（D-3）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url（詰め物なし）で。値はログに出さない。 */
 internal object AccountTag {
     const val LABEL = "wave-v2-account-tag"
 

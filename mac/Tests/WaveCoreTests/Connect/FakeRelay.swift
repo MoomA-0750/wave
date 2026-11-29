@@ -3,7 +3,7 @@ import XCTest
 
 @testable import WaveCore
 
-/// 端末なしの多端末テストの中継（relay の HouseholdStore・HouseholdRouter を最小に写したもの。家は1つ、メモリだけ）。
+/// 端末なしの多端末テストの中継（relay の HouseholdStore・HouseholdRouter を最小に写したもの。グループは1つ、メモリだけ）。
 /// 届けるのは run() のときだけ（決まった順）。送受信はどちらも JSON の文字列を通す（ワイヤの形も確かめる）。
 final class FakeRelay {
     static let pendingMs: Int64 = 10_000
@@ -202,7 +202,7 @@ final class FakeRelay {
         }
     }
 
-    /// 中継の HouseholdStore.putLibrary と同じ: 家のどの端末も書ける。版の CAS。
+    /// 中継の HouseholdStore.putLibrary と同じ: グループのどの端末も書ける。版の CAS。
     private func onLibraryPut(_ sender: String, _ put: RelayV2.LibraryPut) {
         func reply(_ m: RelayV2) { post(sender, m) }
         guard let current = chain else { return reply(.error(.init(code: "no_household", requestId: put.requestId))) }
@@ -310,7 +310,7 @@ final class FakeRelay {
         }
         if let dropped { broadcast(.pendingExpired(.init(claimId: dropped))) }
         broadcast(.activeChanged(changed))
-        // yield は家の全端末に配る（各端末は宛先で判断する）
+        // yield はグループの全端末に配る（各端末は宛先で判断する）
         broadcast(.yieldDelivery(.init(claimId: claimId, yieldDoc: yieldDoc)), except: sender)
     }
 

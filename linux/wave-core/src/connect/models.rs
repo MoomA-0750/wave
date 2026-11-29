@@ -53,7 +53,7 @@ impl ChainType {
     }
 }
 
-/// 家に加わる端末の鍵。kx_signature は、その端末の身元鍵での `wave-v2-kx`（deviceId・kxPub・role）の署名。
+/// グループに加わる端末の鍵。kx_signature は、その端末の身元鍵での `wave-v2-kx`（deviceId・kxPub・role）の署名。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberKeys {
@@ -106,7 +106,7 @@ pub enum DocKind {
     Command,
     #[serde(rename = "profile")]
     Profile,
-    /// ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。家のどの端末も書ける。
+    /// ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。グループのどの端末も書ける。
     #[serde(rename = "library")]
     Library,
 }
@@ -310,7 +310,7 @@ impl QueueEditCommand {
     pub const CLEAR_FLOW: &'static str = "clear_flow";
 }
 
-/// ログインを渡す（ADR-0015、Android の CommandBody.LoginGrant と同じ）: 家の端末から wave-api（種類 api の端末）へ、本人が押したときだけ。
+/// ログインを渡す（ADR-0015、Android の CommandBody.LoginGrant と同じ）: グループの端末から wave-api（種類 api の端末）へ、本人が押したときだけ。
 /// 宛先の端末の受け取りの鍵にだけ包む。値は WebView のログインで取った生の値（Debug に出さない）。
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -332,7 +332,7 @@ impl std::fmt::Debug for LoginGrantCommand {
     }
 }
 
-/// 端末の表示名を家のほかの端末に知らせる（名前は鎖に入れないので、加入した2台以外にも伝える）。
+/// 端末の表示名をグループのほかの端末に知らせる（名前は鎖に入れないので、加入した2台以外にも伝える）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileCommand {
@@ -490,7 +490,7 @@ pub struct LibraryState {
     pub store_id: String,
 }
 
-/// ペアリングの Confirm に入れる拡張（家の ID・一覧の頭・storeId・版の床。秘密を入れない）。Windows 版では ConnectClient.JoinInfo。
+/// ペアリングの Confirm に入れる拡張（グループの ID・一覧の頭・storeId・版の床。秘密を入れない）。Windows 版では ConnectClient.JoinInfo。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JoinInfo {
@@ -524,7 +524,7 @@ pub mod connect_json {
     }
 }
 
-/// 家ごとのアカウントタグ（D-3、Android 版の AccountTag と同じ）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url で。値はログに出さない。
+/// グループごとのアカウントタグ（D-3、Android 版の AccountTag と同じ）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url で。値はログに出さない。
 pub mod account_tag {
     use super::*;
 

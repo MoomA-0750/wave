@@ -1124,7 +1124,7 @@ class PlaybackService : MediaLibraryService() {
                 manager.queueAdd(queue.remoteItemsOf(songs), next = customCommand.customAction == QueueCommands.ADD_NEXT)
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
-            // ほかの端末を映している間のキューの並べ替え・外す・消去は、鳴らしている端末のキューへ送る。手元のキューは家の最新の再生に
+            // ほかの端末を映している間のキューの並べ替え・外す・消去は、鳴らしている端末のキューへ送る。手元のキューはグループの最新の再生に
             // 合わせてある（stageLatest）ので項目の ID は同じ。見た目がすぐ変わるよう手元でも動かす（その端末から届くキューで上書きされる）
             if (manager != null && session.player === remotePlayer && manager.remotePlayback.value != null &&
                 customCommand.customAction in setOf(QueueCommands.MOVE, QueueCommands.REMOVE, QueueCommands.CLEAR_USER_QUEUE, QueueCommands.CLEAR_FLOW)
@@ -1159,7 +1159,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
-            // ほかの端末を映している間にキューの曲を選んだ: 手元のキューは家の最新の再生に合わせてある（stageLatest）ので、同じ項目へ飛んでその端末で鳴らしてもらう。
+            // ほかの端末を映している間にキューの曲を選んだ: 手元のキューはグループの最新の再生に合わせてある（stageLatest）ので、同じ項目へ飛んでその端末で鳴らしてもらう。
             // 合わせる前で手元に無い曲なら、違う曲を鳴らしてもらわないよう何もしない
             if (manager != null && session.player === remotePlayer && manager.remotePlayback.value != null && customCommand.customAction == QueueCommands.JUMP) {
                 val itemId = QueueCommands.itemIdOf(args)

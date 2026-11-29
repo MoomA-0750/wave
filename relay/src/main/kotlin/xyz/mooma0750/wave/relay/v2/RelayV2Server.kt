@@ -40,12 +40,12 @@ class RelayV2Config(
 )
 
 /**
- * 中継 v2（Phase 6b）。`/v2/connect` は家の端末（家が無いときは起動時の設定の鍵の端末）だけ、`/v2/pair` は pairing_open された token の未加入の端末だけ。
+ * 中継 v2（Phase 6b）。`/v2/connect` はグループの端末（グループが無いときは起動時の設定の鍵の端末）だけ、`/v2/pair` は pairing_open された token の未加入の端末だけ。
  * ログは件数・種類だけ（端末 ID・本文は出さない）。
  */
 fun Application.relayV2Module(config: RelayV2Config) {
     install(WebSockets) {
-        // 返事の無くなった端末（スリープ・通信を失った）を早めに外し、家の端末に「つながっている」と申告し続けない（docs/decisions.md 2026-11-14）
+        // 返事の無くなった端末（スリープ・通信を失った）を早めに外し、グループの端末に「つながっている」と申告し続けない（docs/decisions.md 2026-11-14）
         pingPeriod = 15.seconds
         timeout = 15.seconds
         maxFrameSize = RelayV2.MAX_FRAME_CHARS.toLong() + 1024
@@ -75,7 +75,7 @@ private class HubV2(
     private val pairWaiting = AtomicInteger(0)
 
     /**
-     * 家の状態の変更と、その結果の配信を1本に並べる（active_changed・yield・state の順番を、全端末で同じにする。レビュー p6b12 高-1）。
+     * グループの状態の変更と、その結果の配信を1本に並べる（active_changed・yield・state の順番を、全端末で同じにする。レビュー p6b12 高-1）。
      * 配信は trySend なので、ここでは待たない
      */
     private val order = Any()
@@ -241,7 +241,7 @@ private class HubV2(
                 slot.confirm.complete(message.confirm)
                 pairings.remove(message.tokenHash)
             }
-            // 家の状態に当てるものは、テストの中継と同じ振り分け（HouseholdRouter）を通る
+            // グループの状態に当てるものは、テストの中継と同じ振り分け（HouseholdRouter）を通る
             else -> if (!router.route(deviceId, message, outlet(session))) reply(RelayV2.Error("unsupported"))
         }
     }

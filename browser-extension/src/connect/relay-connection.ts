@@ -10,7 +10,7 @@ export type RelayStatus =
   | "disconnected"
   | "connecting"
   | "connected"
-  /** 中継に届くが、この端末は家に入っていない（認証で断られた・外された）。 */
+  /** 中継に届くが、この端末はグループに入っていない（認証で断られた・外された）。 */
   | "not_member"
   | "failed";
 
@@ -92,7 +92,7 @@ export class RelayConnection {
     return this.users > 0;
   }
 
-  /** 断られた（家に入っていなかった）後に、つなぎ直す（加入の後）。 */
+  /** 断られた（グループに入っていなかった）後に、つなぎ直す（加入の後）。 */
   reconnect(): void {
     if (this.users > 0 && this.socket === null) this.open();
   }
@@ -162,7 +162,7 @@ export class RelayConnection {
     }
   }
 
-  /** 家に入っていない端末から、加入の第1手を送って返事を待つ（/v2/pair、認証なし）。届かなければ null。 */
+  /** グループに入っていない端末から、加入の第1手を送って返事を待つ（/v2/pair、認証なし）。届かなければ null。 */
   pair(pairHelloInJson: string, timeoutMs = PAIR_TIMEOUT_MS): Promise<string | null> {
     return new Promise((resolve) => {
       let done = false;
@@ -232,7 +232,7 @@ export class RelayConnection {
     socket.onclose = (event) => {
       if (this.socket !== socket) return;
       let next: RelayStatus = "failed";
-      // 中継が閉じた理由が auth・removed なら家に入っていない
+      // 中継が閉じた理由が auth・removed ならグループに入っていない
       if ((this.statusValue === "connecting" && event.reason === "auth") || event.reason === "removed") next = "not_member";
       else if (event.code === 1000 || event.code === 1001) next = "disconnected";
       else this.log(`relay-v2 closed code=${event.code}`);

@@ -8,7 +8,7 @@ public enum RelayStatus: Sendable {
     /// 名前を解決できない（Tailscale につながっていない）。
     case tailnetUnreachable
 
-    /// 中継に届くが、この端末は家に入っていない（認証で断られた・外された）。
+    /// 中継に届くが、この端末はグループに入っていない（認証で断られた・外された）。
     case notMember
 
     case failed
@@ -96,7 +96,7 @@ public final class RelayConnection: @unchecked Sendable {
         }
     }
 
-    /// 断られた（家に入っていなかった）後に、つなぎ直す（加入の後）。
+    /// 断られた（グループに入っていなかった）後に、つなぎ直す（加入の後）。
     public func reconnect() {
         gate.withLock {
             if users > 0 && socket == nil { openLocked() }
@@ -117,7 +117,7 @@ public final class RelayConnection: @unchecked Sendable {
         }
     }
 
-    /// つないでいてもつなぎ直す（家の記録を消した後に、新しい家の welcome を受け取る）。
+    /// つないでいてもつなぎ直す（グループの記録を消した後に、新しいグループの welcome を受け取る）。
     public func restart() {
         gate.withLock {
             if users == 0 { return }
@@ -136,7 +136,7 @@ public final class RelayConnection: @unchecked Sendable {
         }
     }
 
-    /// 家に入っていない端末から、加入の第1手を送って返事を待つ（/v2/pair、認証なし）。届かなければ nil。
+    /// グループに入っていない端末から、加入の第1手を送って返事を待つ（/v2/pair、認証なし）。届かなければ nil。
     public func pair(_ pairHelloInJson: String) async -> String? {
         guard let url = URL(string: baseUrl + "/v2/pair") else { return nil }
         let task = session.webSocketTask(with: url)
@@ -229,7 +229,7 @@ public final class RelayConnection: @unchecked Sendable {
             }
         } catch {
             if task.closeCode != .invalid {
-                // 中継が閉じた（理由が auth・removed なら家に入っていない）
+                // 中継が閉じた（理由が auth・removed ならグループに入っていない）
                 let reason = task.closeReason.map { String(decoding: $0, as: UTF8.self) }
                 gate.withLock {
                     if socket === current && ((statusValue == .connecting && reason == "auth") || reason == "removed") { next = .notMember }

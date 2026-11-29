@@ -44,7 +44,7 @@ data class RemoteState(
     val hasQueue: Boolean = false,
     /** スマホが Connect v2 でほかの端末（Windows など）の再生を映しているとき、その端末の名前。操作はその端末に届く。 */
     val playingOn: String? = null,
-    /** スマホから再生を移せる、家（Connect v2）のほかの端末。 */
+    /** スマホから再生を移せる、グループ（Connect v2）のほかの端末。 */
     val devices: List<RemoteDevice> = emptyList(),
     /** キューの今の曲のまわり（1曲前から後ろ）。ほかの端末を映している間は空。 */
     val queue: List<RemoteQueueItem> = emptyList(),

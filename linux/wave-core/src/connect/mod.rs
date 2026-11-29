@@ -1,4 +1,4 @@
-//! Connect v2（家の端末の間で再生を引き継ぐ・操作する）の暗号とデータの層。Android 版（Kotlin、handoff-protocol）が正本で、
+//! Connect v2（グループの端末の間で再生を引き継ぐ・操作する）の暗号とデータの層。Android 版（Kotlin、handoff-protocol）が正本で、
 //! Windows 版（C#）・この版はそれとバイト単位で同じものを作り・読む。中継とのやり取り（接続・状態の流れ）はここに入れない。
 //!
 //! - crypto: base64url・P-256 の鍵・署名・ECDH・AES-GCM・HMAC・HKDF

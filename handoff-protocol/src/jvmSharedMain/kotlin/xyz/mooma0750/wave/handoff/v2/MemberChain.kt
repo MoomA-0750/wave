@@ -69,7 +69,7 @@ object MemberChain {
         val hash: String,
     )
 
-    /** この端末が家に加わるときの鍵の記述（kx を身元鍵で自己署名する）。 */
+    /** この端末がグループに加わるときの鍵の記述（kx を身元鍵で自己署名する）。 */
     fun memberKeys(
         signer: DeviceSigner,
         kxPub: ECPublicKey,

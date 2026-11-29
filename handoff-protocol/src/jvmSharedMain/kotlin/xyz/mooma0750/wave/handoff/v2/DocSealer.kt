@@ -36,7 +36,7 @@ sealed interface DocOpen {
 }
 
 /**
- * SealedDoc（D-1）: 本文を書き込みごとの内容鍵（AES-256-GCM）で暗号化し、内容鍵を家の端末ごとに HPKE で包み、全体に書き手が署名する。
+ * SealedDoc（D-1）: 本文を書き込みごとの内容鍵（AES-256-GCM）で暗号化し、内容鍵をグループの端末ごとに HPKE で包み、全体に書き手が署名する。
  */
 object DocSealer {
     const val DOC_LABEL = "wave-v2-doc"
@@ -56,7 +56,7 @@ object DocSealer {
         prevHash: String?,
         issuedAtEpochMs: Long,
         plaintext: ByteArray,
-        /** 包む宛先を家の一部の端末に絞る（ログインを渡す命令、ADR-0015）。null なら家の全端末。 */
+        /** 包む宛先をグループの一部の端末に絞る（ログインを渡す命令、ADR-0015）。null ならグループの全端末。 */
         only: Set<String>? = null,
     ): SealedDoc {
         require(plaintext.size <= MAX_PLAINTEXT)

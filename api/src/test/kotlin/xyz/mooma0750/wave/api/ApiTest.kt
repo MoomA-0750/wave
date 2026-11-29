@@ -36,10 +36,10 @@ class ApiTest {
         assertEquals("phone", Views.target("phone", "self", players, setOf("phone", "pc"), "pc"))
         assertNull(Views.target("phone", "self", players, setOf("pc"), "pc"), "つながっていない端末を行き先にした")
         assertNull(Views.target("self", "self", players, setOf("self"), "pc"), "wave-api 自身を行き先にした")
-        assertNull(Views.target("stranger", "self", players, setOf("stranger"), null), "家の player でない端末を行き先にした")
+        assertNull(Views.target("stranger", "self", players, setOf("stranger"), null), "グループの player でない端末を行き先にした")
         // 無ければ最後に書いた端末
         assertEquals("pc", Views.target(null, "self", players, setOf("pc"), "pc"))
-        // 最後に書いた端末が切れていれば、つながっている家の端末（wave-api 自身は選ばない）
+        // 最後に書いた端末が切れていれば、つながっているグループの端末（wave-api 自身は選ばない）
         assertEquals("phone", Views.target(null, "self", players, setOf("self", "phone"), "pc"))
         assertNull(Views.target(null, "self", players, setOf("self"), "pc"), "つながっている端末が無いのに行き先を選んだ")
     }

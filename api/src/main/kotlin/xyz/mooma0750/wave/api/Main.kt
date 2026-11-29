@@ -18,7 +18,7 @@ import kotlin.system.exitProcess
 /**
  * wave-api（ADR-0015、docs/wave-api.md）。
  *   api            常駐する（中継につなぎ、HTTP の口を開ける）
- *   api pair <文字>  家の端末が出した QR の文字（wave-pair:…）で家に加わる（常駐しているものに頼む）。6桁を出す
+ *   api pair <文字>  グループの端末が出した QR の文字（wave-pair:…）でグループに加わる（常駐しているものに頼む）。6桁を出す
  *   api token      トークンを出す（home-dashboard の設定に入れる）
  */
 fun main(args: Array<String>) {
@@ -84,7 +84,7 @@ private fun pairCommand(
         view = request(HttpRequest.newBuilder(URI(base)).GET())
     }
     if (view.state == "joined") {
-        println("家に加わりました。家の端末の「端末の連携」で wave API に「ログインを渡す」を押すと、プレイリストや検索も使えます")
+        println("グループに加わりました。グループの端末の「端末の連携」で wave API に「ログインを渡す」を押すと、プレイリストや検索も使えます")
     } else {
         System.err.println("加われませんでした: ${view.reason ?: view.state}")
         exitProcess(1)

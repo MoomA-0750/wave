@@ -134,7 +134,7 @@ class DeviceKeysV2(
 
     private fun loadSoftware(): Kx.Software? {
         val bytes = runCatching { file.readFully() }.getOrNull() ?: return null
-        // 包みを開けない（Keystore の鍵が消えた・壊れた）なら、勝手に作り直さない（kx が変わると家の文書が開けなくなる）
+        // 包みを開けない（Keystore の鍵が消えた・壊れた）なら、勝手に作り直さない（kx が変わるとグループの文書が開けなくなる）
         val plain =
             Cipher.getInstance("AES/GCM/NoPadding").run {
                 init(Cipher.DECRYPT_MODE, wrapKey(create = false), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))

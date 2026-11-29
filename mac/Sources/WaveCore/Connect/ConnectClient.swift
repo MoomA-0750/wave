@@ -14,7 +14,7 @@ public struct ClientPersisted: Equatable, Sendable, ConnectCodable {
 
     public var expectedInviter: String?
 
-    /// 家を作ると押した（最初の鎖が自分の genesis なら受け入れる）。
+    /// グループを作ると押した（最初の鎖が自分の genesis なら受け入れる）。
     public var creatingHousehold: Bool
 
     public init(
@@ -78,10 +78,10 @@ public enum ClientEvent: Equatable, Sendable {
 
     case serverError(code: String)
 
-    /// 家に入った（加入の鎖を受け入れた、または自分の genesis の鎖を受け入れた）。
+    /// グループに入った（加入の鎖を受け入れた、または自分の genesis の鎖を受け入れた）。
     case joined
 
-    /// 家の端末が表示名を知らせてきた（表示だけ）。
+    /// グループの端末が表示名を知らせてきた（表示だけ）。
     case profile(deviceId: String, name: String, kind: String?)
 }
 
@@ -159,7 +159,7 @@ public extension ConnectClientEffects {
 /// Connect v2 の端末側（Android 版の ConnectClient と同じ状態機械、D-2・D-6〜D-9）。
 /// 受信・画面の操作・時間の経過（tick）を1本ずつ呼ぶこと（スレッドを跨いで同時に呼ばない。呼ぶ側が1本にそろえる）。
 /// 暗号と署名はここで行い、再生そのものは effects に任せる。端末の時計は順序の判断に使わない（L-10）。
-/// 署名・封じるのに失敗したとき（署名鍵が使えない・家から外された書き手が書こうとした）は、その呼び出しが投げる（Windows 版の例外と同じく、途中でやめる）。
+/// 署名・封じるのに失敗したとき（署名鍵が使えない・グループから外された書き手が書こうとした）は、その呼び出しが投げる（Windows 版の例外と同じく、途中でやめる）。
 public final class ConnectClient {
     public static let transferWaitMs: Int64 = 3_000
     public static let floorPersistMs: Int64 = 30_000
@@ -332,7 +332,7 @@ public final class ConnectClient {
     private var pendingOwner: String?
     private var claimOrders: [String: Int64] = [:]
 
-    /// 中継につながっている家の端末（中継の申告。表示と D-9 の判断だけに使い、止まる根拠にしない）。
+    /// 中継につながっているグループの端末（中継の申告。表示と D-9 の判断だけに使い、止まる根拠にしない）。
     public private(set) var online: Set<String> = []
 
     /// 今の接続で welcome を処理した（切れたら false。メモリに残った古いカーソルを最新とみなさない）。
@@ -407,7 +407,7 @@ public final class ConnectClient {
     public var activeDeviceId: String? { serverActive }
     public var hasRetreated: Bool { retreated }
 
-    /// 検証した家の ID（アカウントタグの計算に使う）。家に入っていなければ nil。
+    /// 検証したグループの ID（アカウントタグの計算に使う）。グループに入っていなければ nil。
     public var householdId: String? { chain?.householdId }
 
     /// 検証した端末一覧（表示、加えた順）。
@@ -416,10 +416,10 @@ public final class ConnectClient {
     /// サーバーの状態が作り直されたと気づき、本人の確認を待っている（L-12）。
     public var storeResetPending: Bool { pendingStoreId != nil }
 
-    /// 加入の手順で、家の鎖を使う（A が B を加えるときの add の署名に使う）。
+    /// 加入の手順で、グループの鎖を使う（A が B を加えるときの add の署名に使う）。
     public func verifiedChain() -> VerifiedChain? { chain }
 
-    /// 検証した鎖の記録（追記する前に、追記後の鎖が通るかを確かめるのに使う）。家に入っていなければ nil。
+    /// 検証した鎖の記録（追記する前に、追記後の鎖が通るかを確かめるのに使う）。グループに入っていなければ nil。
     public func verifiedRecords() -> [ChainRecord]? { chain == nil ? nil : records }
 
     /// 表示用の最新のカーソル（別アカウントのものを含む）。
@@ -441,7 +441,7 @@ public final class ConnectClient {
         return cursor.writer != signer.deviceId && cursor.body.playing && cursor.body.accountTag == tag && online.contains(cursor.writer)
     }
 
-    /// A 側: Confirm に入れる床（家に入っていなければ nil）。
+    /// A 側: Confirm に入れる床（グループに入っていなければ nil）。
     public func currentJoinInfo() -> JoinInfo? {
         guard let current = chain, let store = storeId else { return nil }
         return JoinInfo(
@@ -449,7 +449,7 @@ public final class ConnectClient {
             queueFloor: queueFloor)
     }
 
-    /// B 側: 加入を待つ。次に受ける鎖が、この家の ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。
+    /// B 側: 加入を待つ。次に受ける鎖が、このグループの ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。
     /// storeId と版の床もここで決まる（最初に受けた welcome の storeId を無条件に信じない）。
     public func expectJoin(_ info: JoinInfo, inviterDeviceId: String) {
         if chain != nil { return }
@@ -507,7 +507,7 @@ public final class ConnectClient {
         welcomed = false
     }
 
-    /// 家を作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる。
+    /// グループを作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる。
     public func beginCreateHousehold() {
         if chain != nil { return }
         creatingHousehold = true
@@ -516,7 +516,7 @@ public final class ConnectClient {
         persist()
     }
 
-    /// 加入の待ちをやめた（時間切れ・取り下げ）。後でつながったときに、黙って家に入らない。
+    /// 加入の待ちをやめた（時間切れ・取り下げ）。後でつながったときに、黙ってグループに入らない。
     public func cancelJoin() {
         if chain != nil || expectedJoin == nil { return }
         expectedJoin = nil
@@ -657,7 +657,7 @@ public final class ConnectClient {
             let joining = chain == nil
             if joining {
                 if let expected = join {
-                    // 加入: 家の ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
+                    // 加入: グループの ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
                     if result.householdId != expected.info.householdId {
                         effects.event(.chainForked)
                         return
@@ -674,10 +674,10 @@ public final class ConnectClient {
                     if !(addedByInviter || alreadyMember) { return }
                     expectedJoin = nil
                 } else if creatingHousehold && candidate[0].target?.deviceId == signer.deviceId && candidate[0].type == .genesis {
-                    // 家を作ると押した端末: 最初の記録が自分の genesis であること
+                    // グループを作ると押した端末: 最初の記録が自分の genesis であること
                     creatingHousehold = false
                 } else {
-                    // 加入も家を作るのも待っていない: 中継が勝手に作った家を信じない（D-12）
+                    // 加入もグループを作るのも待っていない: 中継が勝手に作ったグループを信じない（D-12）
                     effects.event(.chainInvalid(reason: "unexpected_household"))
                     return
                 }
@@ -694,7 +694,7 @@ public final class ConnectClient {
             for state in pending { try onState(state) }
             try maybeResume()
             try flush()
-            // 家に入ったばかりなら、つながったときの library_get は家の外として断られている。頼み直す
+            // グループに入ったばかりなら、つながったときの library_get はグループの外として断られている。頼み直す
             if joining { library.onConnected() } else { try library.onChainUpdated() }
         case .fork:
             effects.event(.chainForked)
@@ -989,7 +989,7 @@ public final class ConnectClient {
     }
 
     /// 本人が手元で新しく再生を始めた・再開した（L-3）。新しいセッションとして claim し、キューとカーソルを置く。
-    /// - Returns: claim を送ったか（家に入っていない・Verified でない・controller・家の再生が別のアカウントなら false。呼ぶ側は手元だけで再生する）
+    /// - Returns: claim を送ったか（グループに入っていない・Verified でない・controller・グループの再生が別のアカウントなら false。呼ぶ側は手元だけで再生する）
     @discardableResult
     public func userStartedPlayback() throws -> Bool {
         if role != .player || chain == nil || storeId == nil || pendingStoreId != nil { return false }
@@ -997,7 +997,7 @@ public final class ConnectClient {
             startWaitingForTag = true
             return false
         }
-        // 家の最新の再生が別のアカウントなら、claim しない
+        // グループの最新の再生が別のアカウントなら、claim しない
         if let latest = latestCursor, latest.writer != signer.deviceId, latest.body.accountTag != tag { return false }
         retreated = false
         try restartSession()
@@ -1059,7 +1059,7 @@ public final class ConnectClient {
     @discardableResult
     public func requestTransfer() throws -> Bool { try requestTransfer(retried: false) }
 
-    /// 家の端末 target に「ここで再生（引き取り）」を頼む（デバイスの一覧で端末を選んだ）。
+    /// グループの端末 target に「ここで再生（引き取り）」を頼む（デバイスの一覧で端末を選んだ）。
     @discardableResult
     public func requestRemoteTransfer(_ target: String) throws -> Bool {
         if pendingStoreId != nil || target == signer.deviceId { return false }
@@ -1072,7 +1072,7 @@ public final class ConnectClient {
         return send(.control(.init(doc: try sealCommand(current, command))))
     }
 
-    /// 手元のキューで家の再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう
+    /// 手元のキューでグループの再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう
     /// （ほかの端末で鳴っている間に曲を選んだら、その端末で鳴らす）。呼ぶ前に setLocalQueue・setLocalCursor（再生中でない）を置く。
     @discardableResult
     public func playOn(_ target: String) throws -> Bool {
@@ -1090,7 +1090,7 @@ public final class ConnectClient {
         _ = try requestRemoteTransfer(waiting.target)
     }
 
-    /// この端末の表示名を家のほかの端末に知らせる。名前は 64 文字（UTF-16 の符号単位）まで。
+    /// この端末の表示名をグループのほかの端末に知らせる。名前は 64 文字（UTF-16 の符号単位）まで。
     @discardableResult
     public func sendProfile(_ name: String, kind: String? = nil) throws -> Bool {
         guard let current = chain, current.members[signer.deviceId] != nil else { return false }
@@ -1099,7 +1099,7 @@ public final class ConnectClient {
     }
 
     /// 遠隔操作を送る（鳴っていない端末から、今鳴らしている同じアカウントの端末へ）。
-    /// - Returns: 送ったか（家の再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）
+    /// - Returns: 送ったか（グループの再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）
     @discardableResult
     public func sendControl(_ action: ControlAction, positionMs: Int64? = nil) throws -> Bool {
         if isWriter || pendingStoreId != nil { return false }
@@ -1157,7 +1157,7 @@ public final class ConnectClient {
 
     /// 遠隔のキューへの追加を送る（鳴っていない端末から、今鳴らしている同じアカウントの端末へ）。
     /// 1件の平文が詰め物の1ブロックに収まるよう分けて送り、2件目からは前の件の最後の曲の後ろに入れてもらう。
-    /// - Returns: 全部送ったか（家の再生が自分・別のアカウント・最新の状態をまだ見ていない・1曲でも収まらないなら false）
+    /// - Returns: 全部送ったか（グループの再生が自分・別のアカウント・最新の状態をまだ見ていない・1曲でも収まらないなら false）
     @discardableResult
     public func sendQueueAdd(_ items: [HandoffItem], next: Bool) throws -> Bool {
         if items.isEmpty || isWriter || pendingStoreId != nil { return false }
@@ -1199,7 +1199,7 @@ public final class ConnectClient {
 
     /// 遠隔のキューの並べ替えを送る（鳴っていない端末のキューの画面から、今鳴らしている同じアカウントの端末へ）。
     /// itemId の曲を afterItemId の曲の直後へ（無ければ今の曲の直後へ）動かしてもらう。
-    /// - Returns: 送ったか（家の再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）
+    /// - Returns: 送ったか（グループの再生が自分・別のアカウント・最新の状態をまだ見ていないなら false）
     @discardableResult
     public func sendQueueMove(_ itemId: String, afterItemId: String?) throws -> Bool {
         try sendQueueEdit(CommandBody.QueueEdit.move, itemIds: [itemId], afterItemId: afterItemId)
@@ -1233,8 +1233,8 @@ public final class ConnectClient {
     /// ログインを渡す命令の平文の上限（詰め物の2ブロック、中継の 16KB に収まる。Android 版と同じ）。
     static let maxLoginGrantPlaintext = 8000
 
-    /// 家の端末 target（wave-api）にログインを渡す（ADR-0015）。本人が押したときだけ呼ぶ。target の受け取りの鍵にだけ包む。
-    /// - Returns: 送ったか（target が家の player でない・自分・大きすぎるなら false）
+    /// グループの端末 target（wave-api）にログインを渡す（ADR-0015）。本人が押したときだけ呼ぶ。target の受け取りの鍵にだけ包む。
+    /// - Returns: 送ったか（target がグループの player でない・自分・大きすぎるなら false）
     @discardableResult
     public func sendLoginGrant(to target: String, cookie: String, visitorData: String?, dataSyncId: String?, obtainedAtEpochMs: Int64) throws -> Bool {
         if pendingStoreId != nil || target == signer.deviceId { return false }
@@ -1291,7 +1291,7 @@ public final class ConnectClient {
         remember(command.commandId)
         if command.accountTag != effects.accountTag() { return }
         if command.action == .transfer {
-            // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていた家の最新のカーソルが自分の見ているものに近いときだけ
+            // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていたグループの最新のカーソルが自分の見ているものに近いときだけ
             guard !isWriter, let latest = latestCursor else { return }
             if command.basedOnVersion > latest.version || latest.version - command.basedOnVersion > ConnectClient.maxControlLag { return }
             if effects.control(.transfer, positionMs: nil) { _ = try requestTransfer() }

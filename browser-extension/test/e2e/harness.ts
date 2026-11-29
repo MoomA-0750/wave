@@ -1,5 +1,5 @@
 // 試験の道具: 本物の中継（relay/ の Kotlin の中継）と wave-api（api/ の Kotlin の端末）を立ち上げ、
-// JS の「家を作る端末」（スマホの代わり。ConnectClient をそのまま使う）を用意する。
+// JS の「グループを作る端末」（スマホの代わり。ConnectClient をそのまま使う）を用意する。
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -77,7 +77,7 @@ export class Workspace {
   }
 }
 
-/** 本物の中継（WAVE_RELAY_PROTOCOL=v2）。bootstrapKey は家を作れる端末の署名公開鍵。 */
+/** 本物の中継（WAVE_RELAY_PROTOCOL=v2）。bootstrapKey はグループを作れる端末の署名公開鍵。 */
 export async function startRelay(workspace: Workspace, bootstrapKey: Uint8Array): Promise<{ proc: Proc; url: string; host: string }> {
   const port = await freePort();
   const host = `127.0.0.1:${port}`;
@@ -158,7 +158,7 @@ export class WaveApi {
 }
 
 /**
- * 家を作る端末（スマホの代わり）。ConnectClient をそのまま使い、QR を出して加入を受け（A の側）、再生を書き・引き取る。
+ * グループを作る端末（スマホの代わり）。ConnectClient をそのまま使い、QR を出して加入を受け（A の側）、再生を書き・引き取る。
  * アカウントは "account-1"。
  */
 export class Phone {
@@ -243,16 +243,16 @@ export class Phone {
     this.ticker = setInterval(() => void this.run(() => this.client.tick()), 500);
   }
 
-  /** 家を作る（中継の起動時の設定の鍵の端末だけができる）。 */
+  /** グループを作る（中継の起動時の設定の鍵の端末だけができる）。 */
   async createHousehold(account: string): Promise<void> {
     await waitFor("中継につながる", () => this.relay.status === "connected");
     await this.run(() => this.client.beginCreateHousehold());
     const genesis = await genesisRecord(this.device, await this.device.memberKeys("player"));
     this.relay.send(encodeRelay({ op: "household_create", genesis }));
     this.relay.send(encodeRelay({ op: "chain_get", fromSeq: 0 }));
-    await waitFor("家ができる", () => this.client.householdId !== null);
+    await waitFor("グループができる", () => this.client.householdId !== null);
     this.tag = await accountTagOf(this.client.householdId!, account);
-    // 家ができた後の接続で storeId と状態を受け直す
+    // グループができた後の接続で storeId と状態を受け直す
     this.relay.restart();
     await waitFor("つなぎ直す", () => this.relay.status === "connected" && this.client.stateSettled);
   }
@@ -260,7 +260,7 @@ export class Phone {
   /** QR を出す（A の側）。返すのは QR の文字と、Hello を受けて6桁を入れる手続き。 */
   async offer(account: string): Promise<{ text: string; accept: (code: () => Promise<string>) => Promise<{ peerAccountless: boolean; peerName: string }> }> {
     const joinInfo = this.client.currentJoinInfo();
-    if (joinInfo === null) throw new Error("家に入っていない");
+    if (joinInfo === null) throw new Error("グループに入っていない");
     const responder = await Responder.create({
       identity: this.device,
       deviceName: "Pixel (試験)",

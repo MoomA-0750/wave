@@ -18,7 +18,7 @@ final class LibrarySyncTests: XCTestCase {
         pc = SimDevice("PC", relay: { [unowned self] in self.relay }, clock: { [unowned self] in self.now }, role: .controller)
     }
 
-    /// A が家を作り、B と PC を加える。connectPc が false なら PC はまだつながない。
+    /// A がグループを作り、B と PC を加える。connectPc が false なら PC はまだつながない。
     private func setUpHousehold(supportsLibrary: Bool = true, connectPc: Bool = false) throws {
         relay.supportsLibrary = supportsLibrary
         a.client.beginCreateHousehold()
@@ -28,7 +28,7 @@ final class LibrarySyncTests: XCTestCase {
         try relay.run()
         try join(b)
         try join(pc, connect: connectPc)
-        // A は家を作る前につないだので、最初の library_get は家の外として断られている。家に入ったときに頼み直していること
+        // A はグループを作る前につないだので、最初の library_get はグループの外として断られている。グループに入ったときに頼み直していること
     }
 
     private func join(_ device: SimDevice, connect: Bool = true) throws {

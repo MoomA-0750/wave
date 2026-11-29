@@ -20,7 +20,7 @@ class PlayButtonPolicyTest {
 
     @Test
     fun playButtonInTheForegroundSyncsToTheLatestPlaybackWithoutWaiting() {
-        // 状態がそろっていれば、家で最後に鳴った再生（ほかの端末で鳴っていればその位置）に合わせて鳴らす
+        // 状態がそろっていれば、グループで最後に鳴った再生（ほかの端末で鳴っていればその位置）に合わせて鳴らす
         assertEquals(Decision.SyncAndClaim, play(hasLocalQueue = true, remotePlaying = true))
         assertEquals(Decision.SyncAndClaim, play(hasLocalQueue = true, remotePlaying = false))
         assertEquals(Decision.SyncAndClaim, play(retreated = false, remotePlaying = true))

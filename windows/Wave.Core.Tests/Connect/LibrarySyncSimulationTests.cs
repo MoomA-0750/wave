@@ -19,7 +19,7 @@ public class LibrarySyncSimulationTests
         pc = new SimDevice("PC", () => relay, () => now, Role.Controller);
     }
 
-    /// <summary>A が家を作り、B と PC（操作だけの端末）を加える。A と B はつないでおく。</summary>
+    /// <summary>A がグループを作り、B と PC（操作だけの端末）を加える。A と B はつないでおく。</summary>
     private void SetUp(bool connectPc = false)
     {
         a.Client.BeginCreateHousehold();

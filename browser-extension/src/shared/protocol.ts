@@ -37,11 +37,11 @@ export type PageToBackground = { id?: number } & (
   | { type: "account"; dataSyncId: string | null }
   /** 再生の様子（曲・再生/一時停止・シーク・キュー・音量・シャッフル・繰り返しが変わったとき）。 */
   | { type: "state"; state: PageState }
-  /** 本人がページで再生を始めた（曲を選んだ・再生を押した）。先に state を送っておく。result の ok は家の再生にしたか。 */
+  /** 本人がページで再生を始めた（曲を選んだ・再生を押した）。先に state を送っておく。result の ok はグループの再生にしたか。 */
   | { type: "user_started" }
   /** ページの再生が無くなった（キューを消した）。 */
   | { type: "ended" }
-  /** 家の端末 deviceId へ再生を移す。 */
+  /** グループの端末 deviceId へ再生を移す。 */
   | { type: "transfer_to"; deviceId: string }
   /** ほかの端末で鳴っている再生を、このページへ引き取る（「ここで再生」）。 */
   | { type: "take_over" }

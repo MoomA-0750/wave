@@ -93,7 +93,7 @@ class AuthManager(
     fun exportForWatch(): ByteArray? = mutableCredentials.value?.let(CredentialCodec::encode)
 
     /**
-     * 家の wave-api へ渡すための、今のログインの値（ADR-0015）。ログインしていなければ null。
+     * グループの wave-api へ渡すための、今のログインの値（ADR-0015）。ログインしていなければ null。
      * 呼ぶのは本人が渡すと決めたときだけ。返した値は暗号化してすぐ捨てる（保存しない・ログに出さない）。
      */
     fun exportForService(): ExportedLogin? = mutableCredentials.value?.let { ExportedLogin(it.cookie, it.visitorData, it.dataSyncId, it.obtainedAtEpochMs) }

@@ -29,7 +29,7 @@ export function kotlinName(value: string): string {
 
 // --- 鎖 ---
 
-/** 家に加わる端末の鍵。kxSignature は、その端末の身元鍵での `wave-v2-kx`（deviceId・kxPub・role）の署名。 */
+/** グループに加わる端末の鍵。kxSignature は、その端末の身元鍵での `wave-v2-kx`（deviceId・kxPub・role）の署名。 */
 export interface MemberKeys {
   deviceId: string;
   /** 身元の署名公開鍵（SPKI）。deviceId はこの SHA-256。 */
@@ -335,7 +335,7 @@ export interface QueueEditCommand {
   accountTag: string;
 }
 
-/** 端末の表示名を家のほかの端末に知らせる。kind は "phone"・"pc"・"api"（表示の絵と、「ここで再生」の行き先にするかに使う）。 */
+/** 端末の表示名をグループのほかの端末に知らせる。kind は "phone"・"pc"・"api"（表示の絵と、「ここで再生」の行き先にするかに使う）。 */
 export interface ProfileCommand {
   type: "profile";
   from: string;
@@ -773,7 +773,7 @@ export function readPersisted(json: Json): ClientPersisted {
 
 export const ACCOUNT_TAG_LABEL = "wave-v2-account-tag";
 
-/** 家ごとのアカウントタグ（D-3）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url で。値はログに出さない。 */
+/** グループごとのアカウントタグ（D-3）: `SHA-256(ラベル ‖ householdId ‖ DATASYNC_ID)` を base64url で。値はログに出さない。 */
 export async function accountTagOf(householdId: string, accountId: string): Promise<string> {
   return b64(await sha256(lengthPrefixed(utf8(ACCOUNT_TAG_LABEL), utf8(householdId), utf8(accountId))));
 }

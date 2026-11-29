@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// RFC 9180 HPKE の base モード、`DHKEM(P-256, HKDF-SHA256)`・`HKDF-SHA256`・`AES-128-GCM`（Android 版の Hpke と同じ）。
-/// 付録 A.3 のテストベクタで確かめる。書き込みごとの内容鍵を、家の端末それぞれの受け取りの鍵（kx）へ包むのに使う。
+/// 付録 A.3 のテストベクタで確かめる。書き込みごとの内容鍵を、グループの端末それぞれの受け取りの鍵（kx）へ包むのに使う。
 /// 受け手の DH は関数で受ける。公開鍵の送る形は非圧縮 SEC1（65バイト）。
 /// CryptoKit の HPKE は受け手の DH を関数で受けられないので使わず、Windows 版（Hpke.cs）と同じ手順で組む。
 public enum Hpke {

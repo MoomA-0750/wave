@@ -99,7 +99,7 @@ pub async fn delete_ai() {
     .await
 }
 
-/// 端末の連携の、この端末の鍵（身元の署名鍵と受け取りの鍵の PKCS#8）。ログアウトしても消さない（端末 ID が変わると家に入り直しになる）。
+/// 端末の連携の、この端末の鍵（身元の署名鍵と受け取りの鍵の PKCS#8）。ログアウトしても消さない（端末 ID が変わるとグループに入り直しになる）。
 const CONNECT_ATTRIBUTES: [(&str, &str); 2] = [("application", "xyz.mooma0750.wave"), ("kind", "connect-device-keys")];
 
 pub async fn load_connect_keys() -> Option<String> {

@@ -202,7 +202,7 @@ class CSharpInteropTest {
             put("doc", ConnectJson.json.encodeToJsonElement(SealedDoc.serializer(), doc))
             put("plaintext", plaintext)
             put("hash", DocSealer.hash(doc))
-            // 開ける端末（無ければ家の全端末）
+            // 開ける端末（無ければグループの全端末）
             openers?.let { list -> put("openers", buildJsonArray { list.forEach { add(JsonPrimitive(it)) } }) }
         }
 
@@ -361,7 +361,7 @@ class CSharpInteropTest {
         val tag = fixture.getValue("accountTag").jsonObject
         assertEquals(str(tag, "tag"), accountTag(str(tag, "householdId"), str(tag, "accountId")))
 
-        // SealedDoc: 家の全端末で開け、平文とハッシュが一致する
+        // SealedDoc: グループの全端末で開け、平文とハッシュが一致する
         for (entry in fixture.getValue("docs").jsonArray.map { it.jsonObject }) {
             val doc = ConnectJson.json.decodeFromJsonElement(SealedDoc.serializer(), entry.getValue("doc"))
             assertEquals(str(entry, "hash"), DocSealer.hash(doc), str(entry, "name"))

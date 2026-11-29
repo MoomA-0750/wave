@@ -174,7 +174,7 @@ fn opens_kotlin_docs() {
         let sealed: SealedDoc = decode(&entry["doc"]);
         assert_eq!(s(entry, "hash"), doc::hash(&sealed));
         assert_eq!(text_of(ordered_entry.get("doc")), connect_json::encode(&sealed));
-        // 開ける端末（無ければ家の全端末）。宛先を絞った doc は、ほかの端末では開けない
+        // 開ける端末（無ければグループの全端末）。宛先を絞った doc は、ほかの端末では開けない
         let openers: HashSet<&str> = match entry.get("openers") {
             Some(list) => list.as_array().unwrap().iter().map(|n| n.as_str().unwrap()).collect(),
             None => ["a", "b", "pc"].into_iter().collect(),
@@ -219,7 +219,7 @@ fn opens_kotlin_docs() {
                 assert_eq!(vec![devices[1].1.device_id()], sealed.recipients.iter().map(|r| r.device_id.as_str()).collect::<Vec<_>>());
             }
             "library" => {
-                // 操作だけの端末（PC）が書いたライブラリ（ADR-0013）を、家のどの端末も開ける。書き直すと同じバイト
+                // 操作だけの端末（PC）が書いたライブラリ（ADR-0013）を、グループのどの端末も開ける。書き直すと同じバイト
                 assert_eq!(DocKind::Library, sealed.header.kind);
                 let library: LibraryBody = connect_json::decode(plaintext).unwrap();
                 assert!(sample_library().same_as(&library));

@@ -138,7 +138,7 @@ final class RelayConnectionTests: XCTestCase {
         let sent = await until { server.messages.contains(#"{"op":"state_get"}"#) }
         XCTAssertTrue(sent)
 
-        // 中継が「外された」で閉じる → 家に入っていない。つなぎ直さない
+        // 中継が「外された」で閉じる → グループに入っていない。つなぎ直さない
         server.closeAll(reason: "removed")
         let removed = await until { relay.status == .notMember }
         XCTAssertTrue(removed, "状態: \(relay.status)")

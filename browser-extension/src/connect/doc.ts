@@ -1,4 +1,4 @@
-// SealedDoc（D-1）: 本文を書き込みごとの内容鍵（AES-256-GCM）で暗号化し、内容鍵を家の端末ごとに HPKE で包み、全体に書き手が署名する
+// SealedDoc（D-1）: 本文を書き込みごとの内容鍵（AES-256-GCM）で暗号化し、内容鍵をグループの端末ごとに HPKE で包み、全体に書き手が署名する
 // （Android 版・Swift の DocSealer と同じ）。
 
 import { b64, lengthPrefixed, randomBytes, unb64, utf8, type Bytes } from "./bytes.ts";
@@ -84,7 +84,7 @@ function unpad(padded: Uint8Array): Bytes | null {
   return padded.slice(4, 4 + size) as Bytes;
 }
 
-/** 宛先は、書き手が検証した一覧の今の全端末（only を渡せば、家の一部の端末に絞る）。 */
+/** 宛先は、書き手が検証した一覧の今の全端末（only を渡せば、グループの一部の端末に絞る）。 */
 export async function sealDoc(args: {
   signer: DeviceSigner;
   chain: VerifiedChain;

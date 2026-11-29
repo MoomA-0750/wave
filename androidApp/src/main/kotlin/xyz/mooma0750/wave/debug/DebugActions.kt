@@ -143,7 +143,7 @@ object DebugActions {
                     }
                     Log.i(WaveApplication.LOG_TAG, "debug selftest sdk=${android.os.Build.VERSION.SDK_INT} $results")
                 }
-                // 身元の公開鍵を書き出す（中継 v2 の家を作り直すときの WAVE_RELAY_BOOTSTRAP_KEYS、docs/connect-v2-operations.md）。ログには出さない
+                // 身元の公開鍵を書き出す（中継 v2 のグループを作り直すときの WAVE_RELAY_BOOTSTRAP_KEYS、docs/connect-v2-operations.md）。ログには出さない
                 "connect_info" -> {
                     java.io.File(context.filesDir, "connect-pubkey.txt").writeText(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(container.deviceIdentity.encodedPublicKey))
                     Log.i(WaveApplication.LOG_TAG, "debug connect v2configured=${container.connectV2 != null}")
@@ -157,7 +157,7 @@ object DebugActions {
                     val result = kotlinx.coroutines.withContext(Dispatchers.IO) { KeystoreProbe.run(container, op, count) }
                     Log.i(WaveApplication.LOG_TAG, "debug keystore_probe op=$op $result")
                 }
-                // 家の端末の種類を覚え直す（device=ID の頭、kind=api|pc|phone）。wave-api の行の見た目を確かめる
+                // グループの端末の種類を覚え直す（device=ID の頭、kind=api|pc|phone）。wave-api の行の見た目を確かめる
                 "v2_kind" -> container.connectV2?.debugSetKind(intent.getStringExtra("device").orEmpty().ifEmpty { "-" }, intent.getStringExtra("kind").orEmpty())
                 "v2_info" -> {
                     val manager = container.connectV2
@@ -232,7 +232,7 @@ object DebugActions {
                     }
                 }
                 "v2_accept_reset" -> container.connectV2?.acceptStoreReset()
-                // 中継の家を作り直した後に、この端末の家の記録を消す（家を作った端末は中継に断られないので、画面の「消す」が出ない）
+                // 中継のグループを作り直した後に、この端末のグループの記録を消す（グループを作った端末は中継に断られないので、画面の「消す」が出ない）
                 "v2_forget" -> container.connectV2?.forgetHousehold()
                 // Phase 6: 中継を使わず、同じ端末で自分のキューを書き出して検証し、取り込み直す（adopt の確認）
                 "handoff_self" -> {

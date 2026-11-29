@@ -46,7 +46,7 @@ import kasane.KasaneSpace
 
 /**
  * Connect v2 の仮の画面（Phase 6b P6b-4）。端末の連携の画面の上に出す。見た目は後で詰める（機能を先）。
- * 他の端末で再生中の曲・「ここで再生」・家に端末を加える（QR と6桁）・保存の作り直しの確認。
+ * 他の端末で再生中の曲・「ここで再生」・グループに端末を加える（QR と6桁）・保存の作り直しの確認。
  */
 private tailrec fun android.content.Context.findActivity(): android.app.Activity? =
     when (this) {
@@ -79,7 +79,7 @@ fun ConnectV2Section(container: AppContainer) {
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> scanning = granted }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    // 裏で他の端末に止められた・再生ボタンで鳴らさなかったことを通知で知らせるため、家に入っていれば画面を開いたときに求める（2回断られたら Android が出さなくなる。Android 13 以降、レビュー p6b34 中-5）
+    // 裏で他の端末に止められた・再生ボタンで鳴らさなかったことを通知で知らせるため、グループに入っていれば画面を開いたときに求める（2回断られたら Android が出さなくなる。Android 13 以降、レビュー p6b34 中-5）
     LaunchedEffect(info.inHousehold) {
         if (info.inHousehold && Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -112,7 +112,7 @@ fun ConnectV2Section(container: AppContainer) {
         return
     }
     if (info.inHousehold && relayStatus == RelayClientV2.Status.NotMember) {
-        // 家から外された・中継の家が作り直された。消すかどうかは本人が決める（勝手に消さない）
+        // グループから外された・中継のグループが作り直された。消すかどうかは本人が決める（勝手に消さない）
         Text(stringResource(R.string.connect_v2_not_member), color = MaterialTheme.colorScheme.error)
         OutlinedButton(onClick = { manager.forgetHousehold() }) { Text(stringResource(R.string.connect_v2_forget_household)) }
     }

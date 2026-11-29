@@ -69,7 +69,7 @@ public static class Pairing
         [JsonPropertyName("deviceName")] public required string DeviceName { get; init; }
         [JsonPropertyName("accountHmac")] public required string AccountHmac { get; init; }
 
-        /// <summary>Connect v2: B の家の鍵の記述（MemberKeys の JSON）。sigB の対象に入る。</summary>
+        /// <summary>Connect v2: B のグループの鍵の記述（MemberKeys の JSON）。sigB の対象に入る。</summary>
         [JsonPropertyName("extension")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Extension { get; init; }
@@ -81,7 +81,7 @@ public static class Pairing
         [JsonPropertyName("deviceName")] public required string DeviceName { get; init; }
         [JsonPropertyName("accountHmac")] public required string AccountHmac { get; init; }
 
-        /// <summary>Connect v2: 家の ID・一覧の頭・storeId・版の床（秘密を入れない）。sigA の対象に入る。</summary>
+        /// <summary>Connect v2: グループの ID・一覧の頭・storeId・版の床（秘密を入れない）。sigA の対象に入る。</summary>
         [JsonPropertyName("extension")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Extension { get; init; }
@@ -284,7 +284,7 @@ public static class Pairing
         private readonly Keys keys;
 
         /// <param name="offer">DecodeOffer を通したもの</param>
-        /// <param name="helloExtension">Connect v2: Hello に入れる拡張（B の家の鍵の記述）</param>
+        /// <param name="helloExtension">Connect v2: Hello に入れる拡張（B のグループの鍵の記述）</param>
         public Initiator(Offer offer, IDeviceSigner identity, string deviceName, string accountId, string? helloExtension = null)
             : this(offer, identity, deviceName, accountId, helloExtension, WaveCrypto.GenerateEphemeralKeyPair())
         {

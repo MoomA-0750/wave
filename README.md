@@ -12,8 +12,8 @@ InnerTube との通信には [innertubex](https://github.com/MetrolistGroup/inne
 |---|---|
 | `core` | 共有コア（KMP: Android + desktop JVM）。desktop ターゲットは、ホスト上でテストを速く回すために置いている |
 | `androidApp` | Android アプリ（Compose）。flavor でスマホ（`phone`、Material 3 Expressive）と時計（`wear`、Wear OS の Material 3）を組む。共通の部品は `src/main`、画面はそれぞれの flavor に置く |
-| `handoff-protocol` | 端末の連携の形式と暗号（KMP: Android + desktop JVM）。中継とアプリの両方から使うので、innertubex・Android の API に依存しない。Connect v2（家の鎖・SealedDoc・HPKE・ペアリング・ライブラリの同期）と、キューのスナップショットの形が入っている |
-| `relay` | 端末の連携の中継（Kotlin/JVM のサーバー）。暗号文を振り分けて家の最新の状態を預かるだけで、中身・曲・アカウントは読めない。自宅に置き、tailnet の中だけに出す。v2 だけで動く（運用は [docs/connect-v2-operations.md](docs/connect-v2-operations.md)） |
+| `handoff-protocol` | 端末の連携の形式と暗号（KMP: Android + desktop JVM）。中継とアプリの両方から使うので、innertubex・Android の API に依存しない。Connect v2（グループの鎖・SealedDoc・HPKE・ペアリング・ライブラリの同期）と、キューのスナップショットの形が入っている |
+| `relay` | 端末の連携の中継（Kotlin/JVM のサーバー）。暗号文を振り分けてグループの最新の状態を預かるだけで、中身・曲・アカウントは読めない。自宅に置き、tailnet の中だけに出す。v2 だけで動く（運用は [docs/connect-v2-operations.md](docs/connect-v2-operations.md)） |
 | `windows/` | Windows 版（WinUI 3、C#）。`Wave.Core` は Android のコアを C# で書き直したもの、`Wave.App` が画面、`Wave.Core.Tests` がテスト（Android と同じ fixture を使う）。試作の扱いで、どこかで作り直す前提 |
 | `mac/` | macOS 版と iPhone 版（SwiftUI、`swift build` で組む）。下の「macOS・iPhone」を参照 |
 | `linux/` | Linux 版（Rust）。`wave-core` が中身（InnerTube・再生の URL・連携など）、`wave-desktop` が画面に依らない部分（再生・キーリング・MPRIS など）、`wave-gtk` が GTK4・libadwaita の画面、`wave-qt` が QML（Qt Quick ＋ Material）の画面。下の「Linux」を参照 |
@@ -114,7 +114,7 @@ PC 版（Windows・macOS）は、同じ PC で動いている Discord のアプ�
 3. wave の設定 →「Discord」で「Discord に再生中の曲を出す」をオンにし、Application ID を貼る（`settings.json` の `DiscordPresence`・`DiscordClientId`（Windows）／`discordPresence`・`discordClientId`（macOS）に入る）
 
 - Discord のアプリが後から起動しても、15 秒おきにつなぎ直す。一時停止すると消える
-- 家のほかの端末（スマホなど）で鳴らしていて、PC の wave がそれを映しているときは、その曲も出す（画像の上の文字に「〜で再生中」と出る）。スマホの Discord には、ほかのアプリが状態を出す手段が無いため
+- グループのほかの端末（スマホなど）で鳴らしていて、PC の wave がそれを映しているときは、その曲も出す（画像の上の文字に「〜で再生中」と出る）。スマホの Discord には、ほかのアプリが状態を出す手段が無いため
 - 送るのは曲が変わった・再生／一時停止・シークのときだけ（シークは 15 秒に 1 回まで）
 
 ## 認証情報の扱い

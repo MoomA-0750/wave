@@ -30,7 +30,7 @@
                         Content="{x:Bind app:L.T('この PC で再生', 'Play on this PC')}" />
             </Grid>
 
-            <!-- 家に入っていない -->
+            <!-- グループに入っていない -->
             <StackPanel x:Name="JoinPanel" Spacing="{StaticResource KasaneSpace2}" Visibility="Collapsed">
                 <TextBlock Text="{x:Bind app:L.T('はじめる', 'Get started')}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,4" />
                 <StackPanel Padding="{StaticResource KasanePadding4}" CornerRadius="{StaticResource WaveCardCornerRadius}" Spacing="{StaticResource KasaneSpace3}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -65,7 +65,7 @@
                 </StackPanel>
             </StackPanel>
 
-            <!-- 家の端末 -->
+            <!-- グループの端末 -->
             <StackPanel x:Name="HouseholdPanel" Spacing="{StaticResource KasaneSpace2}" Visibility="Collapsed">
                 <Grid Margin="0,8,0,4">
                     <TextBlock Text="{x:Bind app:L.T('連携している端末', 'Your devices')}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />

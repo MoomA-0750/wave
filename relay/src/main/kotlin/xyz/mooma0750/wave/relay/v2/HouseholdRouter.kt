@@ -4,9 +4,9 @@ import xyz.mooma0750.wave.handoff.v2.RelayV2
 import xyz.mooma0750.wave.handoff.v2.StateKind
 
 /**
- * 端末からのメッセージを家の状態に当てて、返事と配信を決める（通信路に依らない）。
+ * 端末からのメッセージをグループの状態に当てて、返事と配信を決める（通信路に依らない）。
  * 中継（HubV2）と、端末なしの多端末テストの中継が同じものを使う（テストが本物の振り分けを通るように）。
- * 呼ぶ側は、家の変更と配信を1本に並べる（HubV2 は synchronized(order) の中で呼ぶ。レビュー p6b12 高-1）。配信の順番を変えないこと。
+ * 呼ぶ側は、グループの変更と配信を1本に並べる（HubV2 は synchronized(order) の中で呼ぶ。レビュー p6b12 高-1）。配信の順番を変えないこと。
  */
 internal class HouseholdRouter(
     private val store: () -> HouseholdStore,
@@ -21,7 +21,7 @@ internal class HouseholdRouter(
             except: String? = null,
         )
 
-        /** 家から外された端末（接続を閉じる）。 */
+        /** グループから外された端末（接続を閉じる）。 */
         fun removed(deviceId: String)
 
         /** この接続にライブラリを配るようにする（library_get を送った接続だけに配る、ADR-0013）。 */
@@ -34,7 +34,7 @@ internal class HouseholdRouter(
         ) {}
     }
 
-    /** @return 扱ったか（加入の手順など、家の状態に当てないメッセージは false。呼ぶ側で扱う） */
+    /** @return 扱ったか（加入の手順など、グループの状態に当てないメッセージは false。呼ぶ側で扱う） */
     fun route(
         deviceId: String,
         message: RelayV2?,
@@ -110,7 +110,7 @@ internal class HouseholdRouter(
             is RelayV2.Release -> store.release(deviceId, message.claimId)?.let { out.broadcast(it) }
             is RelayV2.Control ->
                 // 書き手が送り主で、命令の doc であるときだけ配る（中身は読まない。保存しない）
-                // 命令は詰め物の2ブロック（8KB、ログインを渡す命令の cookie が 4KB を超えるため。ADR-0015）に収まる。大きなものを家の全端末へ配らない
+                // 命令は詰め物の2ブロック（8KB、ログインを渡す命令の cookie が 4KB を超えるため。ADR-0015）に収まる。大きなものをグループの全端末へ配らない
                 if (message.doc.header.writerId == deviceId && message.doc.header.kind == xyz.mooma0750.wave.handoff.v2.DocKind.Command && message.doc.ciphertext.length <= MAX_CONTROL_CIPHERTEXT_CHARS) {
                     out.broadcast(message, except = deviceId)
                     log("control")
@@ -135,7 +135,7 @@ internal class HouseholdRouter(
             is HouseholdStore.ClaimResult.Ok -> {
                 store().takeDroppedPending()?.let { out.broadcast(RelayV2.PendingExpired(it)) }
                 out.broadcast(result.activeChanged)
-                // yield は家の全端末に配る（各端末は宛先で判断する。サーバーの再生中の端末に依らない）
+                // yield はグループの全端末に配る（各端末は宛先で判断する。サーバーの再生中の端末に依らない）
                 out.broadcast(RelayV2.YieldDelivery(claimId, yieldDoc), except = deviceId)
                 log(label)
             }

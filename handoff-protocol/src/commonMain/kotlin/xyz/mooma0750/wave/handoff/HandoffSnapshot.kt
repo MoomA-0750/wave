@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * キューのスナップショット（Phase 6 の ADR-0009 で作った形）。今は Connect v2 の家の状態（ADR-0010）の中身と、スマホと時計の間の再生の移動で使う。
+ * キューのスナップショット（Phase 6 の ADR-0009 で作った形）。今は Connect v2 のグループの状態（ADR-0010）の中身と、スマホと時計の間の再生の移動で使う。
  * Windows・Mac・iPhone も同じ形を読み書きするので、形を変えるときはすべてをそろえる。
  * 端末の中の状態（キューの世代・ログインの取得時刻・cpn）と認証情報は入れない。評価も送らない（B が読み直す）。
  * 端末の外に出るので、プラットフォームに依らない形に凍結する（Media3 の値・ドメインのクラスを持ち込まない）。

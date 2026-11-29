@@ -46,7 +46,7 @@ class RelayClientV2(
         /** 名前を解決できない（Tailscale 未接続、または wave が Tailscale の対象外）。 */
         TailnetUnreachable,
 
-        /** 中継に届くが、この端末は家に入っていない。 */
+        /** 中継に届くが、この端末はグループに入っていない。 */
         NotMember,
         Failed,
     }
@@ -77,7 +77,7 @@ class RelayClientV2(
         if (users == 0) close()
     }
 
-    /** つなぎ直す（家の記録を消した後に、新しい家の welcome を受け取る）。使っている人がいなければ何もしない。 */
+    /** つなぎ直す（グループの記録を消した後に、新しいグループの welcome を受け取る）。使っている人がいなければ何もしない。 */
     @Synchronized
     fun restart() {
         if (users == 0) return
@@ -112,7 +112,7 @@ class RelayClientV2(
     @Synchronized
     private fun isCurrent(webSocket: WebSocket): Boolean = socket === webSocket
 
-    /** 家に入っていない端末から、加入の第1手を送って Confirm を待つ（/v2/pair、認証なし）。 */
+    /** グループに入っていない端末から、加入の第1手を送って Confirm を待つ（/v2/pair、認証なし）。 */
     suspend fun pair(
         token: String,
         hello: JsonElement,

@@ -6,7 +6,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 
 /**
- * wave-api のデータの置き場（WAVE_API_DATA）。身元の鍵・家の記録・ログイン・トークンを、ほかの人が読めない権限（600）で置く。
+ * wave-api のデータの置き場（WAVE_API_DATA）。身元の鍵・グループの記録・ログイン・トークンを、ほかの人が読めない権限（600）で置く。
  * 書くときは一時ファイルに書いてから置き換える（途中で落ちても前の中身が残る）。
  */
 class DataDir(

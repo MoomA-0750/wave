@@ -1,4 +1,4 @@
-// ほかのアプリ向けの API（wave-api、ADR-0015）。中継の機械で常駐し、家の端末の1つとして家の再生を読み・操作し、HTTP で出す。
+// ほかのアプリ向けの API（wave-api、ADR-0015）。中継の機械で常駐し、グループの端末の1つとしてグループの再生を読み・操作し、HTTP で出す。
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)

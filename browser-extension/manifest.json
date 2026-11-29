@@ -3,7 +3,7 @@
   "name": "wave for YouTube Music",
   "short_name": "wave",
   "version": "0.1.0",
-  "description": "music.youtube.com のタブを、wave の端末の連携（家の端末の一覧・遠隔操作・端末の切り替え）の1台にする",
+  "description": "music.youtube.com のタブを、wave の端末の連携（グループの端末の一覧・遠隔操作・端末の切り替え）の1台にする",
   "background": {
     "service_worker": "background.js",
     "scripts": ["background.js"]

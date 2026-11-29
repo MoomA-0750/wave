@@ -48,7 +48,7 @@ pub struct ClientPersisted {
     /// 加入を待っている（Confirm の床と招いた端末）。プロセスが落ちても、無条件に最初の鎖を信じない。
     pub expected_join: Option<JoinInfo>,
     pub expected_inviter: Option<String>,
-    /// 家を作ると押した（最初の鎖が自分の genesis なら受け入れる）。
+    /// グループを作ると押した（最初の鎖が自分の genesis なら受け入れる）。
     pub creating_household: bool,
 }
 
@@ -70,9 +70,9 @@ pub enum ClientEvent {
     TransferFailed { reason: String },
     TransferCompleted { from: String },
     ServerError { code: String },
-    /// 家に入った（加入の鎖を受け入れた、または自分の genesis の鎖を受け入れた）。
+    /// グループに入った（加入の鎖を受け入れた、または自分の genesis の鎖を受け入れた）。
     Joined,
-    /// 家の端末が表示名を知らせてきた（表示だけ）。
+    /// グループの端末が表示名を知らせてきた（表示だけ）。
     Profile { device_id: String, name: String, kind: Option<String> },
 }
 
@@ -214,7 +214,7 @@ pub struct ConnectClient {
     server_active: Option<String>,
     pending_owner: Option<String>,
     claim_orders: HashMap<String, i64>,
-    /// 中継につながっている家の端末（中継の申告。表示と D-9 の判断だけに使い、止まる根拠にしない）。
+    /// 中継につながっているグループの端末（中継の申告。表示と D-9 の判断だけに使い、止まる根拠にしない）。
     online: HashSet<String>,
     /// 今の接続で welcome を処理した。
     welcomed: bool,
@@ -331,7 +331,7 @@ impl ConnectClient {
     pub fn online(&self) -> &HashSet<String> {
         &self.online
     }
-    /// 検証した家の ID（アカウントタグの計算に使う）。家に入っていなければ None。
+    /// 検証したグループの ID（アカウントタグの計算に使う）。グループに入っていなければ None。
     pub fn household_id(&self) -> Option<&str> {
         self.chain.as_ref().map(|c| c.household_id())
     }
@@ -374,7 +374,7 @@ impl ConnectClient {
         cursor.writer() != self.my_id() && cursor.body.playing && cursor.body.account_tag == tag && self.online.contains(cursor.writer())
     }
 
-    /// 招く側: Confirm に入れる床（家に入っていなければ None）。
+    /// 招く側: Confirm に入れる床（グループに入っていなければ None）。
     pub fn current_join_info(&self) -> Option<JoinInfo> {
         let chain = self.chain.as_ref()?;
         let store = self.store_id.clone()?;
@@ -388,7 +388,7 @@ impl ConnectClient {
         })
     }
 
-    /// 加わる側: 加入を待つ。次に受ける鎖が、この家の ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。
+    /// 加わる側: 加入を待つ。次に受ける鎖が、このグループの ID・頭を含み、その後に inviter の署名で自分を加える記録があるときだけ受け入れる。
     pub fn expect_join(&mut self, info: JoinInfo, inviter_device_id: String) {
         if self.chain.is_some() {
             return;
@@ -449,7 +449,7 @@ impl ConnectClient {
         self.welcomed = false;
     }
 
-    /// 家を作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる。
+    /// グループを作ると押した。次に受ける最初の鎖が自分の genesis なら受け入れる。
     pub fn begin_create_household(&mut self) {
         if self.chain.is_some() {
             return;
@@ -460,7 +460,7 @@ impl ConnectClient {
         self.persist();
     }
 
-    /// 加入の待ちをやめた（時間切れ・取り下げ）。後でつながったときに、黙って家に入らない。
+    /// 加入の待ちをやめた（時間切れ・取り下げ）。後でつながったときに、黙ってグループに入らない。
     pub fn cancel_join(&mut self) {
         if self.chain.is_some() || self.expected_join.is_none() {
             return;
@@ -626,7 +626,7 @@ impl ConnectClient {
                 let joining = self.chain.is_none();
                 if joining {
                     if let Some((info, inviter)) = self.expected_join.clone() {
-                        // 加入: 家の ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
+                        // 加入: グループの ID が Confirm と同じで、頭の後に inviter が自分を加えた記録があること
                         if result.household_id() != info.household_id {
                             self.effects.event(ClientEvent::ChainForked);
                             return;
@@ -646,10 +646,10 @@ impl ConnectClient {
                         && candidate[0].kind == ChainType::Genesis
                         && candidate[0].target.as_ref().is_some_and(|t| t.device_id == self.my_id())
                     {
-                        // 家を作ると押した端末: 最初の記録が自分の genesis であること
+                        // グループを作ると押した端末: 最初の記録が自分の genesis であること
                         self.creating_household = false;
                     } else {
-                        // 加入も家を作るのも待っていない: 中継が勝手に作った家を信じない（D-12）
+                        // 加入もグループを作るのも待っていない: 中継が勝手に作ったグループを信じない（D-12）
                         self.effects.event(ClientEvent::ChainInvalid { reason: "unexpected_household".into() });
                         return;
                     }
@@ -671,7 +671,7 @@ impl ConnectClient {
                 }
                 self.maybe_resume();
                 self.flush();
-                // 家に入ったばかりなら、つながったときの library_get は家の外として断られている。頼み直す
+                // グループに入ったばかりなら、つながったときの library_get はグループの外として断られている。頼み直す
                 if joining {
                     self.with_library(|sync, host| sync.on_connected(host));
                 } else {
@@ -1062,7 +1062,7 @@ impl ConnectClient {
     }
 
     /// 本人が手元で新しく再生を始めた・再開した（L-3）。新しいセッションとして claim し、キューとカーソルを置く。
-    /// claim を送ったか（家に入っていない・アカウントを確かめていない・家の再生が別のアカウントなら false。呼ぶ側は手元だけで再生する）。
+    /// claim を送ったか（グループに入っていない・アカウントを確かめていない・グループの再生が別のアカウントなら false。呼ぶ側は手元だけで再生する）。
     pub fn user_started_playback(&mut self) -> bool {
         if self.role != Role::Player || self.chain.is_none() || self.store_id.is_none() || self.pending_store_id.is_some() {
             return false;
@@ -1071,7 +1071,7 @@ impl ConnectClient {
             self.start_waiting_for_tag = true;
             return false;
         };
-        // 家の最新の再生が別のアカウントなら、claim しない
+        // グループの最新の再生が別のアカウントなら、claim しない
         if let Some(latest) = &self.latest_cursor
             && latest.writer() != self.my_id()
             && latest.body.account_tag != tag
@@ -1147,8 +1147,8 @@ impl ConnectClient {
         self.request_transfer_with(false)
     }
 
-    /// 家の端末 target（wave API、ADR-0015）にログインを渡す。本人が押したときだけ呼ぶ。target の受け取りの鍵にだけ包む。
-    /// 送ったか（target が家の player でない・自分・大きすぎるなら false）。
+    /// グループの端末 target（wave API、ADR-0015）にログインを渡す。本人が押したときだけ呼ぶ。target の受け取りの鍵にだけ包む。
+    /// 送ったか（target がグループの player でない・自分・大きすぎるなら false）。
     pub fn send_login_grant(&mut self, target: &str, cookie: &str, visitor_data: Option<&str>, data_sync_id: Option<&str>, obtained_at_epoch_ms: i64) -> bool {
         if self.pending_store_id.is_some() || target == self.my_id() {
             return false;
@@ -1175,7 +1175,7 @@ impl ConnectClient {
         self.send(RelayMessage::Control { doc })
     }
 
-    /// 家の端末 target に「ここで再生（引き取り）」を頼む（デバイスの一覧で端末を選んだ）。
+    /// グループの端末 target に「ここで再生（引き取り）」を頼む（デバイスの一覧で端末を選んだ）。
     pub fn request_remote_transfer(&mut self, target: &str) -> bool {
         if self.pending_store_id.is_some() || target == self.my_id() {
             return false;
@@ -1203,7 +1203,7 @@ impl ConnectClient {
         self.send(RelayMessage::Control { doc })
     }
 
-    /// 手元のキューで家の再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう。
+    /// 手元のキューでグループの再生を引き受け（音は出さない）、それを書き終えたら target に引き取ってもらう。
     /// 呼ぶ前に set_local_queue・set_local_cursor（再生中でない）を置く。
     pub fn play_on(&mut self, target: &str) -> bool {
         if target == self.my_id() || !self.user_started_playback() {
@@ -1227,7 +1227,7 @@ impl ConnectClient {
         self.request_remote_transfer(&target);
     }
 
-    /// この端末の表示名を家のほかの端末に知らせる。
+    /// この端末の表示名をグループのほかの端末に知らせる。
     pub fn send_profile(&mut self, name: &str, kind: Option<&str>) -> bool {
         let Some(chain) = &self.chain else { return false };
         if !chain.members().contains_key(self.my_id()) {
@@ -1471,7 +1471,7 @@ impl ConnectClient {
                     return;
                 }
                 if action == ControlAction::Transfer {
-                    // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていた家の最新のカーソルが自分の見ているものに近いときだけ
+                    // 「ここで再生」を頼まれた: 書き手でなく、送り手が見ていたグループの最新のカーソルが自分の見ているものに近いときだけ
                     let Some(latest) = &self.latest_cursor else { return };
                     if self.is_writer() || based_on_version > latest.version() || latest.version() - based_on_version > MAX_CONTROL_LAG {
                         return;
@@ -1854,7 +1854,7 @@ mod tests {
         }), Box::new(TestEffects(recorder)), clock, initial)
     }
 
-    /// A が家を作り、B と C を加えた鎖。
+    /// A がグループを作り、B と C を加えた鎖。
     fn household() -> (Arc<SoftwareDevice>, Arc<SoftwareDevice>, Arc<SoftwareDevice>, Vec<ChainRecord>) {
         let (a, b, c) = (Arc::new(SoftwareDevice::generate()), Arc::new(SoftwareDevice::generate()), Arc::new(SoftwareDevice::generate()));
         let genesis = chain::genesis(&*a, &a.member_keys(Role::Player)).unwrap();
@@ -1888,7 +1888,7 @@ mod tests {
         let recorder = Rc::new(Recorder::default());
         let sent = Rc::new(RefCell::new(Vec::new()));
         let mut joiner = client(b.clone(), ClientPersisted::default(), sent, recorder.clone());
-        // 加入を待っていない端末は、中継が見せた家を受け入れない
+        // 加入を待っていない端末は、中継が見せたグループを受け入れない
         joiner.on_message(RelayMessage::Chain { records: records.clone() });
         assert_eq!(joiner.household_id(), None);
         assert!(recorder.events.borrow().iter().any(|e| matches!(e, ClientEvent::ChainInvalid { .. })));

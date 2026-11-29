@@ -27,7 +27,7 @@ class ConnectNoticesTest {
         assertEquals(R.string.connect_v2_notice_not_played, ConnectNotices.background(ClientEvent.ServerError(ConnectV2Manager.RELAY_UNREACHABLE))?.title)
         assertEquals(R.string.connect_v2_notice_not_played, ConnectNotices.background(ClientEvent.ServerError(ConnectV2Manager.NOT_MEMBER))?.title)
         assertEquals(R.string.connect_v2_notice_not_played, ConnectNotices.background(ClientEvent.ServerError(ConnectV2Manager.ACCOUNT_UNVERIFIED))?.title)
-        // 家を作る要求の失敗・引き取りの結果は、裏では知らせない
+        // グループを作る要求の失敗・引き取りの結果は、裏では知らせない
         assertNull(ConnectNotices.background(ClientEvent.ServerError(ConnectV2Manager.HOUSEHOLD_CREATE_UNSENT)))
         assertNull(ConnectNotices.background(ClientEvent.TransferFailed("x")))
     }

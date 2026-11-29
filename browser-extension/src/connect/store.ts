@@ -1,4 +1,4 @@
-// 保存（端末の鍵・家の記録・端末の名前と種類・設定）。拡張では IndexedDB に置く（Chrome と Firefox のどちらの拡張の文脈でも使え、
+// 保存（端末の鍵・グループの記録・端末の名前と種類・設定）。拡張では IndexedDB に置く（Chrome と Firefox のどちらの拡張の文脈でも使え、
 // CryptoKey を書き出せないまま構造化複製で置ける）。試験ではメモリに置く。
 
 export interface KeyValueStore {
@@ -10,7 +10,7 @@ export interface KeyValueStore {
 export const StoreKeys = {
   /** 端末の鍵（StoredKeys。CryptoKey のまま）。 */
   keys: "keys",
-  /** 家の記録（ClientPersisted の JSON の文字列）。 */
+  /** グループの記録（ClientPersisted の JSON の文字列）。 */
   client: "client",
   /** 端末 ID から表示名・種類。 */
   labels: "labels",

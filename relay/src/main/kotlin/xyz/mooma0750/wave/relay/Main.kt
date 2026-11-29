@@ -10,13 +10,13 @@ import java.io.File
 /**
  * 環境変数:
  * - WAVE_RELAY_PROTOCOL: `v2` であること（必須）。v1 は消した（2026-10-14）。v1 のコンテナが新しい配布物で起き直したときに、
- *   v1 の登録ファイルを家のファイルとして読みにいかず、はっきり止まるように残している
+ *   v1 の登録ファイルをグループのファイルとして読みにいかず、はっきり止まるように残している
  * - WAVE_RELAY_HOST: 署名の対象に入れるホスト名（例 <tailnet のホスト>:<ポート>。端末の wave.relayV2Host と同じ値）
- * - WAVE_RELAY_DATA: 家（鎖・最新の状態・storeId）を保存するファイル（Docker のボリューム）
- * - WAVE_RELAY_BOOTSTRAP_KEYS: 家を作れる端末の署名公開鍵（base64url の SPKI、カンマ区切り）
+ * - WAVE_RELAY_DATA: グループ（鎖・最新の状態・storeId）を保存するファイル（Docker のボリューム）
+ * - WAVE_RELAY_BOOTSTRAP_KEYS: グループを作れる端末の署名公開鍵（base64url の SPKI、カンマ区切り）
  * - WAVE_RELAY_PORT: 待ち受けのポート（既定 8791）。tailscale serve からだけ届くよう 127.0.0.1 に置く
  *
- * 引数 `household-reset`: 家（鎖・状態・storeId）を消す（L-13。アプリからは消せない）。中継を止めてから打つ
+ * 引数 `household-reset`: グループ（鎖・状態・storeId）を消す（L-13。アプリからは消せない）。中継を止めてから打つ
  */
 fun main(args: Array<String>) {
     val protocol = System.getenv("WAVE_RELAY_PROTOCOL")

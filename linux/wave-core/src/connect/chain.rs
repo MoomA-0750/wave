@@ -90,7 +90,7 @@ pub struct Head {
     pub hash: String,
 }
 
-/// この端末が家に加わるときの鍵の記述（kx を身元鍵で自己署名する）。
+/// この端末がグループに加わるときの鍵の記述（kx を身元鍵で自己署名する）。
 pub fn member_keys(signer: &dyn DeviceSigner, kx_pub: &EcPublicKey, role: Role) -> MemberKeys {
     let kx = hpke::serialize_public_key(kx_pub);
     let signature = signer.sign(KX_LABEL, &kx_message(signer.device_id(), &kx, role));

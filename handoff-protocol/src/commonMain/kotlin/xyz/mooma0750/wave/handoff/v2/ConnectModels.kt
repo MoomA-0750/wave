@@ -32,7 +32,7 @@ enum class ChainType {
     Remove,
 }
 
-/** 家に加わる端末の鍵。kxSignature は、その端末の身元鍵での `wave-v2-kx`（deviceId・kxPub・role）の署名。 */
+/** グループに加わる端末の鍵。kxSignature は、その端末の身元鍵での `wave-v2-kx`（deviceId・kxPub・role）の署名。 */
 @Serializable
 data class MemberKeys(
     val deviceId: String,
@@ -79,7 +79,7 @@ enum class DocKind {
     @SerialName("profile")
     Profile,
 
-    /** ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。家のどの端末も書ける。 */
+    /** ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。グループのどの端末も書ける。 */
     @SerialName("library")
     Library,
 }
@@ -246,7 +246,7 @@ sealed interface CommandBody {
     }
 
     /**
-     * ログインを渡す（ADR-0015）: 家の端末から wave-api（種類 api の端末）へ、本人が押したときだけ。宛先の端末の受け取りの鍵にだけ包む
+     * ログインを渡す（ADR-0015）: グループの端末から wave-api（種類 api の端末）へ、本人が押したときだけ。宛先の端末の受け取りの鍵にだけ包む
      * （ほかの端末には包まない）。受け手は、自分宛て・送り主が署名した player・処理していない ID・出してから5分以内のときだけ受け取る。
      * 値は WebView のログインで取った生の値（Credentials.fromLogin に渡すもの）。
      */
@@ -264,7 +264,7 @@ sealed interface CommandBody {
         override fun toString(): String = "LoginGrant(commandId=$commandId, from=$from, to=$to)"
     }
 
-    /** 端末の表示名を家のほかの端末に知らせる（名前は鎖に入れないので、加入した2台以外にも伝える）。宛先は家の全端末。 */
+    /** 端末の表示名をグループのほかの端末に知らせる（名前は鎖に入れないので、加入した2台以外にも伝える）。宛先はグループの全端末。 */
     @Serializable
     @SerialName("profile")
     data class Profile(
