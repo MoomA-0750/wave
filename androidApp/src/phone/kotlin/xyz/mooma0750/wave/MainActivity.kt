@@ -41,8 +41,6 @@ import xyz.mooma0750.wave.debug.DebugActions
 import xyz.mooma0750.wave.home.HomeFeedViewModel
 import xyz.mooma0750.wave.home.HomeScreen
 import xyz.mooma0750.wave.library.AddToPlaylistDialog
-import xyz.mooma0750.wave.library.HistoryScreen
-import xyz.mooma0750.wave.library.HistoryViewModel
 import xyz.mooma0750.wave.library.LibraryViewModel
 import xyz.mooma0750.wave.library.PlaylistScreen
 import xyz.mooma0750.wave.library.PlaylistViewModel
@@ -419,13 +417,21 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 Screen.Lyrics -> xyz.mooma0750.wave.nowplaying.LyricsPage(container.player, container.connectV2, container.lyrics, onBack = pop)
-                                Screen.History ->
-                                    HistoryScreen(
-                                        viewModel(key = "history-$loginGeneration") { HistoryViewModel(container.music) },
-                                        onPlay = { songs, index -> playerActions.playFrom(songs, index) },
+                                Screen.History -> {
+                                    val recording by container.settings.recordListens.collectAsStateWithLifecycle(initialValue = true)
+                                    val playingNow by container.player.likeState.collectAsStateWithLifecycle()
+                                    xyz.mooma0750.wave.stats.StatsScreen(
+                                        viewModel(key = "stats-$loginGeneration") { xyz.mooma0750.wave.stats.StatsViewModel(container.listens, container.listenArtwork, container.music, container.listenHistorySync) },
+                                        reader = container.listenFiles,
+                                        recording = recording,
+                                        playingId = playingNow.videoId,
                                         actions = songActions,
+                                        onPlay = { songs, index -> playerActions.playFrom(songs, index) },
+                                        onPlayArtist = { songs, playlistId, continuation, shuffle -> playerActions.playFrom(songs, 0, playlistId, continuation, shuffle) },
+                                        onOpenArtist = { id, name -> nav.push(Screen.Artist(id, name)) },
                                         onBack = pop,
                                     )
+                                }
                                 Screen.Search -> {
                                     // 検索から開いたアーティスト・アルバムも履歴に残す（Spotify と同じで、あとから辿れる）
                                     val searchActions =

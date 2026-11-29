@@ -254,7 +254,12 @@ class PlaybackService : MediaLibraryService() {
         // この端末で聴いた回数（スマートダウンロードの「いつも聴いている」）
         val playCounter =
             container.downloads?.let { downloads ->
-                LocalPlayCounter(player, scope, android.os.SystemClock::elapsedRealtime) { song -> downloads.playCounts.record(song, System.currentTimeMillis()) }
+                LocalPlayCounter(player, scope, android.os.SystemClock::elapsedRealtime) { song, _ -> downloads.playCounts.record(song, System.currentTimeMillis()) }
+            }
+        // 統計の聴取ログ（ADR-0018。設定の「聴いた記録を残す」が入のときだけ）
+        val listenCounter =
+            LocalPlayCounter(player, scope, android.os.SystemClock::elapsedRealtime, includeExternal = true) { song, listenedMs ->
+                if (container.settings.isRecordListensEnabled()) container.listens.record(song, (listenedMs / 1000).toInt(), System.currentTimeMillis())
             }
         player.addListener(
             object : Player.Listener {
@@ -313,6 +318,7 @@ class PlaybackService : MediaLibraryService() {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     historyTracker.onIsPlayingChanged(isPlaying)
                     playCounter?.onIsPlayingChanged(isPlaying)
+                    listenCounter.onIsPlayingChanged(isPlaying)
                     episodePositions.onIsPlayingChanged(isPlaying)
                     updateRelayHold(isPlaying)
                     val now = android.os.SystemClock.elapsedRealtime()
@@ -370,6 +376,7 @@ class PlaybackService : MediaLibraryService() {
                     // 通信できないときは、取っていない曲を飛ばして取った曲へ進む（ADR-0016 の 18。進んだ先の遷移でまた来る）
                     if (skipToDownloadedIfOffline(player)) return
                     playCounter?.onMediaItemTransition()
+                    listenCounter.onMediaItemTransition()
                     historyTracker.onMediaItemTransition()
                     episodePositions.onMediaItemTransition(reason)
                     // 残した音から鳴らし始めた曲は URL を調べていないので、再生履歴のために調べる
@@ -613,6 +620,7 @@ class PlaybackService : MediaLibraryService() {
             likeController.reset()
             historyTracker.reset()
             playCounter?.reset()
+            listenCounter.reset()
             queueSession.reset()
             container.streamCache.clear()
             // 聴いた曲の音も残さない

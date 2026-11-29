@@ -166,4 +166,22 @@ class ListenStatsTest {
         assertEquals(ListenLog.LIMIT, ListenLog.merge(emptyList(), many).first.size)
         assertEquals(0, ListenLog.merge(many, many.take(3)).second)
     }
+
+    @Test
+    fun historyFilesAreToldApartByName() {
+        assertTrue(HistoryFiles.isHistoryName("Takeout/YouTube and YouTube Music/history/watch-history.json"))
+        assertTrue(HistoryFiles.isHistoryName("my_spotify_data/Streaming_History_Audio_2019-2021_0.json"))
+        assertFalse(HistoryFiles.isHistoryName("Takeout/archive_browser.html"))
+        val (spotify, entries) = HistoryFiles.parse("StreamingHistory_music_0.json", """[{"endTime":"2025-11-23 08:12","artistName":"Y","trackName":"曲B","msPlayed":180000}]""")!!
+        assertTrue(spotify)
+        assertEquals(1, entries.size)
+        assertNull(HistoryFiles.parse("other.json", "[]"))
+    }
+
+    @Test
+    fun spotifyLinkUsesTheTrackUriOrFallsBackToASearch() {
+        assertEquals("https://open.spotify.com/track/abc123", SpotifyHistoryImport.linkOf("spotify:spotify:track:abc123", "曲", "X"))
+        assertEquals("https://open.spotify.com/search/a%20b%20X", SpotifyHistoryImport.linkOf("spotify:X|a b", "a b", "X"))
+        assertEquals("https://open.spotify.com/search/%E6%9B%B2%20Y", SpotifyHistoryImport.linkOf("spotify:Y|曲", "曲", "Y"))
+    }
 }

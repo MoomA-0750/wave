@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="library_history_title">再生履歴</string>
+    <string name="library_history_title">統計・再生履歴</string>
     <string name="library_history_empty">再生履歴はまだありません</string>
     <string name="library_liked_songs">高く評価した曲</string>
     <string name="library_liked_songs_subtitle">プレイリスト • 自動</string>
@@ -123,7 +123,7 @@
     <string name="search_go_to_artist">アーティストへ移動</string>
     <string name="search_go_to_artist_named">アーティストへ移動: %1$s</string>
     <string name="home_account">アカウント</string>
-    <string name="home_recently_played">最近再生した曲</string>
+    <string name="home_recently_played">統計・再生履歴</string>
     <string name="home_connect_devices">端末の連携</string>
     <string name="home_settings">設定</string>
     <string name="home_chip_all">すべて</string>

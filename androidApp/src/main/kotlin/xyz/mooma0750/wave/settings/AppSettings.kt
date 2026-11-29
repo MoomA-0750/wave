@@ -57,6 +57,18 @@ class AppSettings(
         store.edit { it[HISTORY_ENABLED] = enabled }
     }
 
+    /** 統計のために、この端末で聴いた記録を残すか（ADR-0018。既定は残す）。 */
+    val recordListens: Flow<Boolean> =
+        store.data
+            .map { it[RECORD_LISTENS] ?: true }
+            .catch { if (it is IOException) emit(false) else throw it }
+
+    suspend fun isRecordListensEnabled(): Boolean = recordListens.first()
+
+    suspend fun setRecordListens(enabled: Boolean) {
+        store.edit { it[RECORD_LISTENS] = enabled }
+    }
+
     /** 登録したアーティストの新作を通知で知らせるか（既定は知らせる）。 */
     val releaseNotices: Flow<Boolean> =
         store.data
@@ -215,6 +227,7 @@ class AppSettings(
 
     private companion object {
         val HISTORY_ENABLED = booleanPreferencesKey("history_enabled")
+        val RECORD_LISTENS = booleanPreferencesKey("record_listens")
         val RELEASE_NOTICES = booleanPreferencesKey("release_notices")
         val ORIGINAL_TITLES = booleanPreferencesKey("original_titles")
         val QUEUE_NOTICE = booleanPreferencesKey("queue_notice")

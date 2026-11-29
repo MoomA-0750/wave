@@ -120,6 +120,18 @@ fun SettingsScreen(
                     },
                 )
             }
+            item {
+                val recordListens by container.settings.recordListens.collectAsStateWithLifecycle(initialValue = null)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_record_listens_title)) },
+                    supportingContent = { Text(stringResource(R.string.settings_record_listens_summary)) },
+                    trailingContent = {
+                        recordListens?.let { enabled ->
+                            Switch(checked = enabled, onCheckedChange = { container.appScope.launch { container.settings.setRecordListens(it) } })
+                        }
+                    },
+                )
+            }
             item { AiSettingsSection(container.settings) }
             item { PlayerOverlaySetting(container) }
             item {

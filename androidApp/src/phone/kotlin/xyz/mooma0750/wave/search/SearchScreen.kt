@@ -564,6 +564,10 @@ fun SongRow(
      * （右の「＋」（足す）と✓が並ぶと「もう入っている」に見える）。
      */
     showLiked: Boolean = true,
+    /** 今鳴っている曲の行（題名を強調の色にする）。 */
+    current: Boolean = false,
+    /** 2行目の末尾に足す添え書き（統計の「3 回」「21:05」）。 */
+    note: String? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = KasaneSpace.s4, vertical = KasaneSpace.s2), verticalAlignment = Alignment.CenterVertically) {
@@ -578,7 +582,13 @@ fun SongRow(
             Spacer(Modifier.width(KasaneSpace.s3))
         }
         Column(Modifier.weight(1f)) {
-            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                song.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = if (current) MaterialTheme.typography.bodyLargeEmphasized else MaterialTheme.typography.bodyLarge,
+                color = if (current) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
             // ライブ配信は長さの代わりに印を出す
             if (song.isLive) {
@@ -587,7 +597,7 @@ fun SongRow(
             Text(
                 // アルバムの中では、アルバム名と長さは出さずアーティストだけ（Spotify と同じ）
                 if (showArtwork) {
-                    listOfNotNull(song.subtitle.takeIf { it.isNotEmpty() }, song.durationSeconds?.let { Durations.ofSeconds(it.toLong()) }).joinToString(" • ")
+                    listOfNotNull(song.subtitle.takeIf { it.isNotEmpty() }, song.durationSeconds?.let { Durations.ofSeconds(it.toLong()) }, note).joinToString(" • ")
                 } else {
                     song.artistsText
                 },

@@ -47,10 +47,12 @@ fun SongMenuButton(
     actions: SongActions,
     /** 画面ごとの追加の項目（プレイリストから外す など）。 */
     extraItems: List<Pair<String, () -> Unit>> = emptyList(),
+    /** 通常の項目の末尾に足す項目（アイコン・文言・操作）。統計の「対応づける」など。 */
+    endItems: List<MenuEndItem> = emptyList(),
 ) {
     var open by remember { mutableStateOf(false) }
     IconAction(R.drawable.ic_more_vert, stringResource(R.string.search_menu), { open = true })
-    if (open) SongMenuSheet(song, actions, onDismiss = { open = false }, extraItems = extraItems)
+    if (open) SongMenuSheet(song, actions, onDismiss = { open = false }, extraItems = extraItems, endItems = endItems)
 }
 
 /** 曲のメニューのシート。「⋯」のボタンのほか、カードの長押しからも開く（Spotify と同じ）。 */
@@ -61,6 +63,7 @@ fun SongMenuSheet(
     actions: SongActions,
     onDismiss: () -> Unit,
     extraItems: List<Pair<String, () -> Unit>> = emptyList(),
+    endItems: List<MenuEndItem> = emptyList(),
 ) {
     val close = onDismiss
     ModalBottomSheet(onDismissRequest = close) {
@@ -78,7 +81,7 @@ fun SongMenuSheet(
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = KasaneSpace.s1))
-            SongMenuItems(song, actions, close, extraItems)
+            SongMenuItems(song, actions, close, extraItems, endItems = endItems)
             Spacer(Modifier.height(KasaneSpace.s2))
         }
     }
@@ -95,6 +98,7 @@ fun SongMenuItems(
     showRadio: Boolean = true,
     /** 曲の画面の中では、その画面を開き直す項目を出さない。 */
     showOpenSong: Boolean = true,
+    endItems: List<MenuEndItem> = emptyList(),
 ) {
     // RSS のエピソードは YouTube の曲ではない（プレイリスト・ラジオ・共有のリンクが無い。ADR-0012）
     val external = Feed.isExternal(song.videoId)
@@ -187,10 +191,23 @@ fun SongMenuItems(
             shareSong(context, song)
         }
     }
+    endItems.forEach { item ->
+        MenuRow(item.icon, item.label) {
+            close()
+            item.onClick()
+        }
+    }
 }
 
+/** 曲のメニューの末尾に足す項目。 */
+data class MenuEndItem(
+    @DrawableRes val icon: Int,
+    val label: String,
+    val onClick: () -> Unit,
+)
+
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     @DrawableRes icon: Int,
     label: String,
     tint: Color? = null,

@@ -83,6 +83,37 @@ object SpotifyHistoryImport {
         return DEVICE_PREFIX + (if (rest == "OS") "macOS" else short(rest))
     }
 
+    /**
+     * Spotify の曲のリンク。曲の URI があればその曲（open.spotify.com/track/ID）、無ければ（通常版の書き出し）曲名とアーティストでの検索のリンク。
+     */
+    fun linkOf(
+        videoId: String,
+        title: String,
+        artist: String,
+    ): String {
+        val marker = "spotify:track:"
+        val i = videoId.indexOf(marker)
+        if (i >= 0) {
+            val id = videoId.substring(i + marker.length)
+            if (id.isNotEmpty()) return "https://open.spotify.com/track/$id"
+        }
+        return "https://open.spotify.com/search/" + percentEncode("$title $artist")
+    }
+
+    private fun percentEncode(text: String): String =
+        buildString {
+            for (b in text.encodeToByteArray()) {
+                val c = b.toInt() and 0xFF
+                if ((c in 'A'.code..'Z'.code) || (c in 'a'.code..'z'.code) || (c in '0'.code..'9'.code) || c == '-'.code || c == '_'.code || c == '.'.code || c == '~'.code) {
+                    append(c.toChar())
+                } else {
+                    append('%')
+                    append("0123456789ABCDEF"[c shr 4])
+                    append("0123456789ABCDEF"[c and 15])
+                }
+            }
+        }
+
     private fun str(
         e: JsonElement,
         name: String,

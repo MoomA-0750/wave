@@ -87,6 +87,10 @@ class WaveApplication :
                 .distinctUntilChanged()
                 .collect { xyz.mooma0750.wave.releases.ReleaseWatcher.schedule(this@WaveApplication, it) }
         }
+        // 統計のために、YouTube Music の再生履歴を裏で取り込む（スマホだけ）
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)) {
+            container.appScope.launch { container.listenHistorySync.loop() }
+        }
         // 曲名を元の表記で出すか（設定の切り替えはすぐに次の読み取りから効く）
         container.appScope.launch { container.settings.originalTitles.collect { container.session.originalTitles = it } }
         // ネットにつながり直したら（Wi-Fi とモバイルの切り替え・Tailscale のつなぎ直し）、中継のつなぎ直しを待たずに行う
@@ -256,6 +260,11 @@ class AppContainer(
 
     val music = MusicRepository(session, live)
 
+    /** この端末の聴取ログ（統計。ADR-0018）と、統計の行のアートワーク・再生できる曲の記憶。 */
+    val listens = xyz.mooma0750.wave.stats.ListenStore(appContext.noBackupFilesDir)
+    val listenArtwork = xyz.mooma0750.wave.stats.ListenArtwork(appContext.noBackupFilesDir, music)
+    val listenFiles = xyz.mooma0750.wave.stats.HistoryFileReader(appContext.contentResolver, listens)
+
     /**
      * 歌詞。YouTube Music の時刻付き（歌詞のタブの ID だけを送る）と LRCLIB（曲名・アーティスト名・アルバム名・長さだけを送る）へは、
      * 認証情報を持たないクライアントで送る（ADR-0003）。
@@ -375,6 +384,9 @@ class AppContainer(
     val musicVideos = MusicVideos(music, stream.resolver, videoStreamCache, mediaHttpClient, live, liveCache)
 
     val settings = AppSettings(context)
+
+    /** YouTube Music の再生履歴（全端末ぶん）を聴取ログへ取り込む（起動の 20 秒後と 3 時間おき、統計を開いたとき）。 */
+    val listenHistorySync = xyz.mooma0750.wave.stats.ListenHistorySync(music, authManager, listens, settings)
 
     /** 時計か（時計にはダウンロードしない、ADR-0016 の 19）。 */
     private val isWatch = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH)

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="library_history_title">History</string>
+    <string name="library_history_title">Stats &amp; history</string>
     <string name="library_history_empty">No listening history yet</string>
     <string name="library_liked_songs">Liked music</string>
     <string name="library_liked_songs_subtitle">Playlist • Auto</string>
@@ -123,7 +123,7 @@
     <string name="search_go_to_artist">Go to artist</string>
     <string name="search_go_to_artist_named">Go to artist: %1$s</string>
     <string name="home_account">Account</string>
-    <string name="home_recently_played">Recently played</string>
+    <string name="home_recently_played">Stats &amp; history</string>
     <string name="home_connect_devices">Devices</string>
     <string name="home_settings">Settings</string>
     <string name="home_chip_all">All</string>
