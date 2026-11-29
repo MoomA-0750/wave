@@ -14,7 +14,7 @@ public static class ListenArtwork
 
     private static readonly object Gate = new();
     private static readonly string Path_ = Path.Combine(AppPaths.Data, "listen-art.json");
-    private static readonly SemaphoreSlim Limit = new(4);
+    private static readonly SemaphoreSlim Limit = new(8);
     private static Dictionary<string, Cached> cache = Load();
     private static bool dirty;
 
@@ -36,6 +36,25 @@ public static class ListenArtwork
 
     private static bool Real(string videoId) => !videoId.StartsWith("spotify:", StringComparison.Ordinal) && !videoId.StartsWith("ext:", StringComparison.Ordinal);
 
+    /// <summary>
+    /// 検索せずに、今わかっている範囲で作った曲。覚えてあればアートワーク付き（Known）、無ければ記録の中身だけ。
+    /// 画面はまずこれで行を出し、Known でないものは <see cref="SongAsync"/> で探してから差し替える。
+    /// </summary>
+    public static (Song Song, bool Known) Quick(ListenEntry e)
+    {
+        Cached? hit;
+        lock (Gate) cache.TryGetValue(Key(e), out hit);
+        return (Build(e, hit ?? new Cached(null, null, null, null, null)), hit is not null);
+    }
+
+    private static Song Build(ListenEntry e, Cached hit)
+    {
+        var id = hit.VideoId ?? e.VideoId;
+        var album = e.Album ?? hit.Album;
+        return new Song(id, e.Title, [new ArtistRef(e.Artist, null)], album is { Length: > 0 } ? new AlbumRef(album, hit.AlbumId) : null,
+            e.DurationSeconds ?? hit.Duration, hit.Thumb ?? (Real(e.VideoId) ? $"https://i.ytimg.com/vi/{e.VideoId}/hqdefault.jpg" : null));
+    }
+
     /// <summary>この記録の曲（アートワーク付き）。見つからなければ記録の中身だけの曲。</summary>
     public static async Task<Song> SongAsync(ListenEntry e, CancellationToken cancel = default)
     {
@@ -52,10 +71,7 @@ public static class ListenArtwork
                     dirty = true;
                 }
         }
-        var id = hit.VideoId ?? e.VideoId;
-        var album = e.Album ?? hit.Album;
-        return new Song(id, e.Title, [new ArtistRef(e.Artist, null)], album is { Length: > 0 } ? new AlbumRef(album, hit.AlbumId) : null,
-            e.DurationSeconds ?? hit.Duration, hit.Thumb ?? (Real(e.VideoId) ? $"https://i.ytimg.com/vi/{e.VideoId}/hqdefault.jpg" : null));
+        return Build(e, hit);
     }
 
     private static async Task<Cached?> SearchAsync(ListenEntry e, CancellationToken cancel)
@@ -101,6 +117,17 @@ public static class ListenArtwork
         }
         Save();
         return added;
+    }
+
+    /// <summary>本人が選んだ対応づけ（この曲名・アーティストは、この YouTube Music の曲）を覚える。検索の結果より優先する。</summary>
+    public static void SetMatch(ListenEntry e, Song song)
+    {
+        lock (Gate)
+        {
+            cache[Key(e)] = new Cached(song.VideoId, song.Album?.Title, song.Album?.BrowseId, song.ThumbnailUrl, song.DurationSeconds);
+            dirty = true;
+        }
+        Save();
     }
 
     /// <summary>覚えた結果をファイルに書く（画面の行を解決し終えたあとに呼ぶ）。</summary>

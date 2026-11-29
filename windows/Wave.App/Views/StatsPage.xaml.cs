@@ -70,8 +70,6 @@ public sealed partial class StatsPage : Page
     {
         if (loadingMore) return;
         loadingMore = true;
-        MoreButton.IsEnabled = false;
-        LoadingRing.IsActive = true;
         try
         {
             await AppendHistoryAsync(renderVersion);
@@ -83,37 +81,187 @@ public sealed partial class StatsPage : Page
         finally
         {
             loadingMore = false;
-            MoreButton.IsEnabled = true;
-            LoadingRing.IsActive = false;
         }
     }
 
-    private async Task AppendHistoryAsync(int version)
+    private int pendingArt;
+    private System.Collections.ObjectModel.ObservableCollection<TrackRow> topRows = [];
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<TrackRow, ListenEntry> rowEntry = [];
+
+    private TrackRow MakeRow(int number, Song song, string note, ListenEntry e)
+    {
+        var row = new TrackRow(number, song) { Note = note, Menu = r => RowMenu(r, e) };
+        row.IsCurrent = song.VideoId == AppServices.Player.Current?.VideoId;
+        rowEntry.Add(row, e);
+        return row;
+    }
+
+    private static bool Unmatched(Song song) => song.VideoId.StartsWith("spotify:", StringComparison.Ordinal);
+
+    /// <summary>見つからなかった曲（Spotify の取り込みで YouTube Music に対応が無いもの）のメニュー。それ以外は曲の通常のメニュー。</summary>
+    private MenuFlyout RowMenu(TrackRow row, ListenEntry e)
+    {
+        if (!Unmatched(row.Song)) return SongMenu.Build(row.Song);
+        var menu = new MenuFlyout();
+        var match = new MenuFlyoutItem { Text = L.T("YouTube Music の曲に対応づける…", "Match to a YouTube Music song…"), Icon = new FontIcon { Glyph = "\uE721" } };
+        match.Click += async (_, _) => await MatchDialogAsync(e);
+        menu.Items.Add(match);
+        var copy = new MenuFlyoutItem { Text = L.T("Spotify のリンクをコピー", "Copy Spotify link"), Icon = new FontIcon { Glyph = "\uE8C8" } };
+        copy.Click += (_, _) =>
+        {
+            var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            data.SetText(SpotifyLink(e));
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+        };
+        menu.Items.Add(copy);
+        return menu;
+    }
+
+    /// <summary>Spotify の曲のリンク。記録に曲の URI があればその曲、無ければ（通常版の書き出し）曲名とアーティストでの検索のリンク。</summary>
+    internal static string SpotifyLink(ListenEntry e)
+    {
+        const string Marker = "spotify:track:";
+        var i = e.VideoId.IndexOf(Marker, StringComparison.Ordinal);
+        if (i >= 0 && e.VideoId[(i + Marker.Length)..] is { Length: > 0 } id) return "https://open.spotify.com/track/" + id;
+        return "https://open.spotify.com/search/" + Uri.EscapeDataString($"{e.Title} {e.Artist}");
+    }
+
+    /// <summary>YouTube Music で曲を探して選び、この曲名・アーティストの対応として覚える。</summary>
+    private async Task MatchDialogAsync(ListenEntry e)
+    {
+        if (XamlRoot is null) return;
+        var box = new TextBox { Text = $"{e.Title} {e.Artist}", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var search = new Button { Content = L.T("探す", "Search") };
+        var list = new ListView { Height = 320, SelectionMode = ListViewSelectionMode.Single };
+        var note = new TextBlock { Style = (Style)Application.Current.Resources["SubtleTextStyle"], TextWrapping = TextWrapping.Wrap };
+        var found = new List<Song>();
+        var dialog = new ContentDialog
+        {
+            Title = L.T("YouTube Music の曲に対応づける", "Match to a YouTube Music song"),
+            PrimaryButtonText = L.T("対応づける", "Match"),
+            CloseButtonText = L.T("閉じる", "Close"),
+            IsPrimaryButtonEnabled = false,
+            XamlRoot = XamlRoot,
+        };
+        async Task Search()
+        {
+            note.Text = L.T("探しています…", "Searching…");
+            var result = await AppServices.Music.SearchSongsAsync(box.Text.Trim());
+            found = result.IsOk ? result.Value!.Songs.ToList() : [];
+            list.Items.Clear();
+            foreach (var song in found)
+            {
+                var row = new Grid { ColumnSpacing = 12, Height = 48 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(4), Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"], Child = new Image { Source = Ui.Small(song.ThumbnailUrl), Stretch = Stretch.UniformToFill } });
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock { Text = song.Title, TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = song.Subtitle, Style = (Style)Application.Current.Resources["SubtleTextStyle"], TextTrimming = TextTrimming.CharacterEllipsis });
+                Grid.SetColumn(text, 1);
+                row.Children.Add(text);
+                list.Items.Add(row);
+            }
+            note.Text = result.IsOk ? (found.Count == 0 ? L.T("見つかりませんでした。言葉を変えて探してください", "Nothing found. Try different words") : "") : L.T("検索できませんでした", "Search failed");
+        }
+        search.Click += async (_, _) => await Search();
+        box.KeyDown += async (_, args) =>
+        {
+            if (args.Key == Windows.System.VirtualKey.Enter) await Search();
+        };
+        list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedIndex >= 0;
+        var panel = new StackPanel { Spacing = 10, Width = 460 };
+        panel.Children.Add(new TextBlock { Text = $"Spotify: {e.Title} • {e.Artist}", Style = (Style)Application.Current.Resources["SubtleTextStyle"], TextWrapping = TextWrapping.Wrap });
+        var bar = new Grid { ColumnSpacing = 8 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.Children.Add(box);
+        Grid.SetColumn(search, 1);
+        bar.Children.Add(search);
+        panel.Children.Add(bar);
+        panel.Children.Add(list);
+        panel.Children.Add(note);
+        dialog.Content = panel;
+        _ = Search();
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || list.SelectedIndex < 0 || list.SelectedIndex >= found.Count) return;
+        ListenArtwork.SetMatch(e, found[list.SelectedIndex]);
+        RefreshMatched(e);
+    }
+
+    /// <summary>対応づけた曲と同じ曲名・アーティストの行を、新しい曲に差し替える（スクロールはそのまま）。</summary>
+    private void RefreshMatched(ListenEntry changed)
+    {
+        void Swap(IList<TrackRow> list)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (!rowEntry.TryGetValue(list[i], out var entry) || entry.Title != changed.Title || entry.Artist != changed.Artist) continue;
+                list[i] = MakeRow(list[i].Number, ListenArtwork.Quick(entry).Song, list[i].Note, entry);
+            }
+        }
+        Swap(topRows);
+        foreach (var group in historyGroups) Swap(group);
+    }
+
+    /// <summary>行は覚えてある分だけでまず出し、探していない曲は裏で探して、見つかった行から差し替える（待たせない）。</summary>
+    private void Upgrade(IList<TrackRow> list, TrackRow row, ListenEntry e, int version)
+    {
+        pendingArt++;
+        LoadingRing.IsActive = true;
+        _ = Task.Run(async () =>
+        {
+            Song? found = null;
+            try
+            {
+                found = await ListenArtwork.SongAsync(e);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                AppPaths.Log($"stats artwork failed {ex.GetType().Name}");
+            }
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (version == renderVersion && found is not null && found != row.Song)
+                {
+                    var i = list.IndexOf(row);
+                    if (i >= 0 && rowEntry.TryGetValue(row, out var entry)) list[i] = MakeRow(row.Number, found, row.Note, entry);
+                }
+                if (--pendingArt <= 0)
+                {
+                    pendingArt = 0;
+                    LoadingRing.IsActive = false;
+                    ListenArtwork.Save();
+                }
+            });
+        });
+    }
+
+    private Task AppendHistoryAsync(int version)
     {
         var chunk = recent.Skip(historyShown).Take(HistoryStep).ToList();
-        var tasks = chunk.Distinct().ToDictionary(e => e, e => ListenArtwork.SongAsync(e));
-        await Task.WhenAll(tasks.Values);
-        ListenArtwork.Save();
-        if (version != renderVersion) return;
         var local = TimeZoneInfo.Local;
         var n = historyShown + 1;
+        var asked = new HashSet<string>();
         foreach (var e in chunk)
         {
             var at = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(e.PlayedAtMs), local);
             var day = DateOnly.FromDateTime(at.Date);
-            var row = new TrackRow(n++, tasks[e].Result) { Note = at.ToString("HH:mm") };
-            row.IsCurrent = row.Song.VideoId == AppServices.Player.Current?.VideoId;
+            var (song, known) = ListenArtwork.Quick(e);
+            var row = MakeRow(n++, song, at.ToString("HH:mm"), e);
             if (lastDay != day || historyGroups.Count == 0)
             {
                 historyGroups.Add(new HistoryGroup(DayTitle(day), []));
                 lastDay = day;
             }
-            historyGroups[^1].Add(row);
+            var group = historyGroups[^1];
+            group.Add(row);
+            if (!known) Upgrade(group, row, e, version);
         }
         historyShown += chunk.Count;
         AppPaths.Log($"stats history shown={historyShown} of={recent.Count} groups={historyGroups.Count} items={historyGroups.Sum(g => g.Count)}");
         HistoryTitle.Visibility = Ui.Show(historyShown > 0);
         MoreButton.Visibility = Ui.Show(historyShown < recent.Count);
+        return Task.CompletedTask;
     }
 
     /// <summary>曲の行を押したら再生する（履歴の一覧）。Spotify の取り込みで YouTube Music に見つからなかった曲は再生できない。</summary>
@@ -324,25 +472,24 @@ public sealed partial class StatsPage : Page
         var (since, until) = Range(now);
         recent = entries.Where(e => e.PlayedAtMs >= since && e.PlayedAtMs <= until).OrderByDescending(e => e.PlayedAtMs).ToList();
 
-        // アートワークと再生できる曲を探す（覚えてあるものは待たない）。終わるまで輪を回す
-        LoadingRing.IsActive = true;
+        // 覚えてある分でまず全部出し、アートワークの無い行は裏で探して差し替える
         try
         {
             var firstOf = entries.GroupBy(e => e.VideoId).ToDictionary(g => g.Key, g => g.First());
-            var artistRep = new Dictionary<string, ListenEntry>();
-            foreach (var r in s.TopArtists) artistRep[r.Key] = entries.First(e => e.Artist == r.Key);
-            var topSongEntries = s.TopSongs.Select(r => firstOf[r.Key]).ToList();
-            var songTasks = topSongEntries.Distinct().ToDictionary(e => e, e => ListenArtwork.SongAsync(e));
-            var artistTasks = artistRep.ToDictionary(kv => kv.Key, kv => ListenArtwork.SongAsync(kv.Value));
-            await Task.WhenAll(songTasks.Values.Concat(artistTasks.Values));
-            ListenArtwork.Save();
-            if (version != renderVersion) return;
-
             var n = 1;
-            var topRows = s.TopSongs.Select(r => new TrackRow(n++, songTasks[firstOf[r.Key]].Result) { Note = L.T($"{r.Plays} 回", $"{r.Plays} plays"), ShowAlbum = true }).ToList();
-            TrackRow.MarkCurrent(topRows, AppServices.Player.Current?.VideoId);
+            topRows = [];
+            var topEntries = new List<ListenEntry>();
+            foreach (var r in s.TopSongs)
+            {
+                var entry = firstOf[r.Key];
+                topEntries.Add(entry);
+                topRows.Add(MakeRow(n++, ListenArtwork.Quick(entry).Song, L.T($"{r.Plays} 回", $"{r.Plays} plays"), entry));
+            }
             Body.Children.Add(SongSection(L.T("よく聴く曲", "Top songs"), topRows));
-            Body.Children.Add(ArtistSection(L.T("よく聴くアーティスト", "Top artists"), s.TopArtists, artistTasks));
+            for (var i = 0; i < topRows.Count; i++)
+                if (!ListenArtwork.Quick(topEntries[i]).Known) Upgrade(topRows, topRows[i], topEntries[i], version);
+            var artistRep = s.TopArtists.ToDictionary(r => r.Key, r => entries.First(e => e.Artist == r.Key));
+            Body.Children.Add(ArtistSection(L.T("よく聴くアーティスト", "Top artists"), s.TopArtists, artistRep, version));
             if (s.ByDevice.Count > 0)
                 Body.Children.Add(DeviceSection(L.T("端末別", "By device"), s.ByDevice));
 
@@ -352,10 +499,6 @@ public sealed partial class StatsPage : Page
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppPaths.Log($"stats render failed {ex.GetType().Name} {ex.Message}");
-        }
-        finally
-        {
-            if (version == renderVersion) LoadingRing.IsActive = false;
         }
     }
 
@@ -381,7 +524,7 @@ public sealed partial class StatsPage : Page
         new() { Text = title, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], FontSize = 18, Margin = new Thickness(0, 0, 0, 4) };
 
     /// <summary>曲の行は、アルバムなどの曲の一覧と同じ行の見た目（TrackRowTemplate）で並べる。</summary>
-    private StackPanel SongSection(string title, IReadOnlyList<TrackRow> rows)
+    private StackPanel SongSection(string title, System.Collections.ObjectModel.ObservableCollection<TrackRow> rows)
     {
         var section = new StackPanel { Spacing = 4 };
         section.Children.Add(SectionTitle(title));
@@ -391,13 +534,38 @@ public sealed partial class StatsPage : Page
         return section;
     }
 
-    private static StackPanel ArtistSection(string title, IReadOnlyList<Ranked> rows, Dictionary<string, Task<Song>> art)
+    private StackPanel ArtistSection(string title, IReadOnlyList<Ranked> rows, Dictionary<string, ListenEntry> reps, int version)
     {
         var section = new StackPanel { Spacing = 0 };
         section.Children.Add(SectionTitle(title));
         var rank = 1;
         foreach (var r in rows)
-            section.Children.Add(Row((rank++).ToString(), Ui.Small(art[r.Key].Result.ThumbnailUrl), true, r.Name, L.T($"{r.Plays} 回 • {Duration(r.Seconds)}", $"{r.Plays} plays • {Duration(r.Seconds)}"), null));
+        {
+            var entry = reps[r.Key];
+            var (song, known) = ListenArtwork.Quick(entry);
+            var row = Row((rank++).ToString(), Ui.Small(song.ThumbnailUrl), true, r.Name, L.T($"{r.Plays} 回 • {Duration(r.Seconds)}", $"{r.Plays} plays • {Duration(r.Seconds)}"), null);
+            section.Children.Add(row);
+            if (known) continue;
+            pendingArt++;
+            LoadingRing.IsActive = true;
+            _ = Task.Run(async () =>
+            {
+                Song? found = null;
+                try { found = await ListenArtwork.SongAsync(entry); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { AppPaths.Log($"stats artwork failed {ex.GetType().Name}"); }
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (version == renderVersion && found?.ThumbnailUrl is { } url && row.Children.OfType<Border>().FirstOrDefault() is { } art)
+                        art.Child = new Image { Source = Ui.Small(url), Stretch = Stretch.UniformToFill };
+                    if (--pendingArt <= 0)
+                    {
+                        pendingArt = 0;
+                        LoadingRing.IsActive = false;
+                        ListenArtwork.Save();
+                    }
+                });
+            });
+        }
         return section;
     }
 
