@@ -334,6 +334,9 @@ impl AiChat {
     /// 道具を手元で行う（ai/agent.json で定義した道具）。
     async fn call_tool(self: &Rc<Self>, app: &Rc<App>, name: &str, args: &Value) -> (Result<Value, String>, Option<AiMessage>) {
         let unknown = |missing: Vec<String>| (Err(format!("unknown video_ids (use search_songs first): {}", missing.join(","))), None);
+        if let Some(error) = too_many_ids(name, args) {
+            return (Err(error), None);
+        }
         match name {
             "now_playing" => {
                 let Some(song) = app.playback.current() else { return (Ok(json!("nothing is playing")), None) };
@@ -519,4 +522,15 @@ fn song_json(s: &Song) -> Value {
         out["kind"] = json!(k);
     }
     out
+}
+
+/// 1 回の書き込み（再生・キュー・プレイリスト）で受ける曲の上限。超えたら何も実行せず、分けて頼み直させる。
+const MAX_WRITE_SONGS: usize = 50;
+
+fn too_many_ids(name: &str, args: &Value) -> Option<String> {
+    if !matches!(name, "play_songs" | "add_to_queue" | "create_playlist" | "add_to_playlist") {
+        return None;
+    }
+    let count = args.get("video_ids").and_then(Value::as_array).map_or(0, Vec::len);
+    (count > MAX_WRITE_SONGS).then(|| format!("too many video_ids ({count}): max {MAX_WRITE_SONGS} per call. nothing was done; split into smaller calls"))
 }

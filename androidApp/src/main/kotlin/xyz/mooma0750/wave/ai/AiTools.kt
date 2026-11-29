@@ -124,6 +124,10 @@ class AiTools(
     ): Outcome =
         try {
             Log.i(WaveApplication.LOG_TAG, "ai tool=$name")
+            val idCount = (arguments["video_ids"] as? JsonArray)?.size ?: 0
+            if (name in WRITE_TOOLS && idCount > MAX_WRITE_SONGS) {
+                Outcome(error = "too many video_ids ($idCount): max $MAX_WRITE_SONGS per call. nothing was done; split into smaller calls")
+            } else
             when (name) {
                 "now_playing" -> nowPlaying()
                 "get_queue" -> queue()
@@ -305,3 +309,7 @@ class AiTools(
 
     private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
 }
+
+/** 1 回の書き込み（再生・キュー・プレイリスト）で受ける曲の上限。超えたら何も実行せず、分けて頼み直させる。 */
+private const val MAX_WRITE_SONGS = 50
+private val WRITE_TOOLS = setOf("play_songs", "add_to_queue", "create_playlist", "add_to_playlist")

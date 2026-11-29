@@ -319,6 +319,9 @@ public sealed class AiChat
         return (ids.Where(known.ContainsKey).Select(id => known[id]).ToList(), ids.Where(id => !known.ContainsKey(id)).ToList());
     }
 
+    /// <summary>1 回の書き込み（再生・キュー・プレイリスト）で受ける曲の上限。</summary>
+    private const int MaxWriteSongs = 50;
+
     private static (JsonNode?, string?, AiMessage?) Unknown(List<string> missing) => (null, $"unknown video_ids (use search_songs first): {string.Join(",", missing)}", null);
 
     /// <summary>道具を手元で行う（ai/agent.json で定義した道具）。この会話で出てきた曲の id だけを受ける。</summary>
@@ -327,6 +330,8 @@ public sealed class AiChat
         AppPaths.Log($"ai tool={name}");
         var player = AppServices.Player;
         var music = AppServices.Music;
+        if (name is "play_songs" or "add_to_queue" or "create_playlist" or "add_to_playlist" && args["video_ids"] is JsonArray ids && ids.Count > MaxWriteSongs)
+            return (null, $"too many video_ids ({ids.Count}): max {MaxWriteSongs} per call. nothing was done; split into smaller calls", null);
         switch (name)
         {
             case "now_playing":

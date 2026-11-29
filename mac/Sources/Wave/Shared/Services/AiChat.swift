@@ -296,6 +296,9 @@ final class AiChat {
         return (ids.compactMap { known[$0] }, ids.filter { known[$0] == nil })
     }
 
+    /// 1 回の書き込み（再生・キュー・プレイリスト）で受ける曲の上限。
+    private static let maxWriteSongs = 50
+
     private static func unknown(_ missing: [String]) -> (JSON?, String?, AiMessage?) {
         (nil, "unknown video_ids (use search_songs first): \(missing.joined(separator: ","))", nil)
     }
@@ -305,6 +308,9 @@ final class AiChat {
         AppPaths.log("ai tool=\(name)")
         let player = AppServices.player!
         let music = AppServices.music!
+        if ["play_songs", "add_to_queue", "create_playlist", "add_to_playlist"].contains(name), let count = args["video_ids"].arr?.count, count > AiChat.maxWriteSongs {
+            return (nil, "too many video_ids (\(count)): max \(AiChat.maxWriteSongs) per call. nothing was done; split into smaller calls", nil)
+        }
         switch name {
         case "now_playing":
             guard let song = player.current else { return ("nothing is playing", nil, nil) }

@@ -39,23 +39,26 @@ public sealed class AiAgentSpec
         ["tools"] = tools.DeepClone(),
     };
 
+    /// <summary>曲名・歌詞・会話の中の &lt; &gt; を全角にして、閉じタグを偽装して指示を紛れ込ませられないようにする。</summary>
+    public static string Fence(string text) => text.Replace('<', '＜').Replace('>', '＞');
+
     public string Prompt(string task, IReadOnlyList<(string Role, string Content)> history, Song? song, string? lyrics)
     {
         var out_ = new StringBuilder();
         if (song is not null)
         {
             out_.Append("<now_playing>\n");
-            out_.Append("題名: ").Append(song.Title).Append('\n');
-            out_.Append("アーティスト: ").Append(song.ArtistsText).Append('\n');
-            out_.Append("アルバム: ").Append(song.Album?.Title ?? "").Append('\n');
+            out_.Append("題名: ").Append(Fence(song.Title)).Append('\n');
+            out_.Append("アーティスト: ").Append(Fence(song.ArtistsText)).Append('\n');
+            out_.Append("アルバム: ").Append(Fence(song.Album?.Title ?? "")).Append('\n');
             out_.Append("video_id: ").Append(song.VideoId).Append('\n');
             out_.Append("</now_playing>\n\n");
         }
-        if (!string.IsNullOrEmpty(lyrics)) out_.Append("<lyrics>\n").Append(lyrics.Length > maxLyricsChars ? lyrics[..maxLyricsChars] : lyrics).Append("\n</lyrics>\n\n");
+        if (!string.IsNullOrEmpty(lyrics)) out_.Append("<lyrics>\n").Append(Fence(lyrics.Length > maxLyricsChars ? lyrics[..maxLyricsChars] : lyrics)).Append("\n</lyrics>\n\n");
         if (history.Count > 0)
         {
             out_.Append("<conversation>\n");
-            foreach (var (role, content) in history) out_.Append(role == "user" ? "利用者: " : "アシスタント: ").Append(content).Append('\n');
+            foreach (var (role, content) in history) out_.Append(role == "user" ? "利用者: " : "アシスタント: ").Append(Fence(content)).Append('\n');
             out_.Append("</conversation>\n\n");
         }
         return out_.Append(task).ToString();

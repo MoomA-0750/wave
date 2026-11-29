@@ -40,22 +40,25 @@ class AiAgentSpec(
         buildString {
             if (song != null) {
                 append("<now_playing>\n")
-                append("題名: ").append(song.title).append('\n')
-                append("アーティスト: ").append(song.artistsText).append('\n')
-                append("アルバム: ").append(song.album?.title.orEmpty()).append('\n')
+                append("題名: ").append(fence(song.title)).append('\n')
+                append("アーティスト: ").append(fence(song.artistsText)).append('\n')
+                append("アルバム: ").append(fence(song.album?.title.orEmpty())).append('\n')
                 append("video_id: ").append(song.videoId).append('\n')
                 append("</now_playing>\n\n")
             }
-            if (!lyrics.isNullOrEmpty()) append("<lyrics>\n").append(lyrics.take(maxLyricsChars)).append("\n</lyrics>\n\n")
+            if (!lyrics.isNullOrEmpty()) append("<lyrics>\n").append(fence(lyrics.take(maxLyricsChars))).append("\n</lyrics>\n\n")
             if (history.isNotEmpty()) {
                 append("<conversation>\n")
-                history.forEach { (role, content) -> append(if (role == "user") "利用者: " else "アシスタント: ").append(content).append('\n') }
+                history.forEach { (role, content) -> append(if (role == "user") "利用者: " else "アシスタント: ").append(fence(content)).append('\n') }
                 append("</conversation>\n\n")
             }
             append(task)
         }
 
     companion object {
+        /** 曲名・歌詞・会話の中の `<` `>` を全角にして、閉じタグを偽装して指示を紛れ込ませられないようにする。 */
+        fun fence(text: String): String = text.replace('<', '＜').replace('>', '＞')
+
         fun parse(text: String): AiAgentSpec {
             val root = Json.parseToJsonElement(text) as JsonObject
             return AiAgentSpec(
