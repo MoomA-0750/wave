@@ -25,13 +25,12 @@ public sealed partial class StatsPage : Page
     }
 
     private const string TakeoutUrl = "https://takeout.google.com/";
-    private const string SpotifyPrivacyUrl = "https://www.spotify.com/account/privacy/";
 
     /// <summary>履歴の取り込みの案内。Google（Takeout）と Spotify の書き出し方、ドラッグして置く場所、エクスプローラーから選ぶボタン。</summary>
     private async void OnImportTakeout(object sender, RoutedEventArgs e)
     {
         if (XamlRoot is null) return;
-        var result = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["SubtleTextStyle"] };
+        var result = new TextBlock { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None, MaxLines = 0, Style = (Style)Application.Current.Resources["SubtleTextStyle"] };
         var hint = new TextBlock { Text = L.T("ここに ZIP・JSON・フォルダをドラッグして置く", "Drag a ZIP, JSON or folder here"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var zone = new Border
         {
@@ -64,13 +63,10 @@ public sealed partial class StatsPage : Page
             var files = await picker.PickMultipleFilesAsync();
             if (files is { Count: > 0 }) result.Text = await ImportPathsAsync(files.Select(f => f.Path).Where(path => !string.IsNullOrEmpty(path)).ToList());
         };
-        var panel = new StackPanel { Spacing = 10, MinWidth = 460 };
+        var panel = new StackPanel { Spacing = 10, Width = 460 };
         panel.Children.Add(Guide(L.T("Google（YouTube Music の履歴）", "Google (YouTube Music history)"),
             L.T("Google のデータのダウンロード（Takeout）で「YouTube と YouTube Music」の「履歴」だけを選び、形式を「JSON」にして書き出します。届いた ZIP をそのまま置けます。", "In Google Takeout, pick only the “History” of “YouTube and YouTube Music”, set the format to JSON and export. Drop the ZIP as is."),
             "takeout.google.com", TakeoutUrl));
-        panel.Children.Add(Guide(L.T("Spotify の履歴", "Spotify history"),
-            L.T("Spotify のアカウントのプライバシー設定の「データのダウンロード」で「Extended streaming history（拡張版）」を依頼すると、全期間が入ります（数日かかります）。通常のアカウントデータの ZIP は直近 1 年です。", "In Spotify's privacy settings, request “Extended streaming history” for all years (takes a few days). The regular account data ZIP covers about a year."),
-            "spotify.com/account/privacy", SpotifyPrivacyUrl));
         panel.Children.Add(zone);
         panel.Children.Add(pick);
         panel.Children.Add(result);
@@ -88,7 +84,7 @@ public sealed partial class StatsPage : Page
     {
         var guide = new StackPanel { Spacing = 2 };
         guide.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
-        guide.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["SubtleTextStyle"] });
+        guide.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None, MaxLines = 0, Style = (Style)Application.Current.Resources["SubtleTextStyle"] });
         guide.Children.Add(new HyperlinkButton { Content = linkText, NavigateUri = new Uri(url), Padding = new Thickness(0, 2, 0, 2) });
         return guide;
     }
