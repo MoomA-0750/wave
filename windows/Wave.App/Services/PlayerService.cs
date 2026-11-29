@@ -2336,6 +2336,7 @@ public sealed partial class PlayerService : ObservableObject
         {
             countedLocally = true;
             AppServices.Downloads.RecordPlay(played);
+            if (AppServices.Settings.RecordListens) AppServices.Listens.Record(played, (int)(listen.ListenedMs(clock.ElapsedMilliseconds) / 1000));
         }
     }
 

@@ -1,0 +1,14 @@
+<Page x:Class="Wave.App.Views.StatsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:app="using:Wave.App">
+    <!-- 統計（ADR-0018）: 聴いた回数・時間・連続日数・よく聴く曲とアーティスト・端末別。この端末の記録から作る -->
+    <ScrollViewer>
+        <StackPanel Padding="24,32,24,24" Spacing="8">
+            <TextBlock Text="{x:Bind app:L.T('統計', 'Stats')}" FontSize="48" FontWeight="Bold" Margin="12,0,12,0" />
+            <StackPanel x:Name="PeriodBar" Orientation="Horizontal" Spacing="6" Margin="12,8,12,0" />
+            <TextBlock x:Name="EmptyText" Style="{StaticResource SubtleTextStyle}" Margin="12,8,12,0" Visibility="Collapsed" />
+            <StackPanel x:Name="Body" Spacing="20" Margin="12,12,12,0" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

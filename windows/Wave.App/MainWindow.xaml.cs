@@ -377,6 +377,7 @@ public sealed partial class MainWindow : Window
             if (AppServices.Connect.Configured) AccountMenu.Items.Add(MenuItem(L.T("端末の連携", "Devices"), "\uE772", Nav.Devices));
         }
         else AccountMenu.Items.Add(MenuItem(L.T("ログイン", "Sign in"), "", ShowLogin));
+        AccountMenu.Items.Add(MenuItem(L.T("統計", "Stats"), "\uE9D2", Nav.Stats));
         AccountMenu.Items.Add(MenuItem(L.T("設定", "Settings"), "", Nav.Settings));
     }
 

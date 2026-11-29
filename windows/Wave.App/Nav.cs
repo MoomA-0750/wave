@@ -60,6 +60,8 @@ public static class Nav
     public static void History() => Go(typeof(Views.HistoryPage));
 
     /// <summary>ダウンロード（マイライブラリの「ダウンロード」。ADR-0016 の 14）。</summary>
+    public static void Stats() => Go(typeof(Views.StatsPage));
+
     public static void Downloads() => Go(typeof(Views.DownloadsPage));
 
     public static void Settings() => Go(typeof(Views.SettingsPage));
