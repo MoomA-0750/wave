@@ -46,11 +46,26 @@ public sealed partial class StatsPage : Page
         ToPicker.Date = new DateTimeOffset(customTo.ToDateTime(TimeOnly.MinValue));
         settingPickers = false;
         Render();
+        Unloaded += (_, _) => AppServices.Player.PropertyChanged -= OnPlayerChanged;
         Loaded += async (_, _) =>
         {
+            AppServices.Player.PropertyChanged -= OnPlayerChanged;
+            AppServices.Player.PropertyChanged += OnPlayerChanged;
             HookScroll();
             await ImportHistoryAsync();
         };
+    }
+
+    /// <summary>今鳴っている曲の印（行の左の再生中マークと題名の色）を、曲が替わるたびに付け直す。</summary>
+    private void OnPlayerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(PlayerService.Current)) return;
+        var id = AppServices.Player.Current?.VideoId;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            TrackRow.MarkCurrent(topRows, id);
+            foreach (var group in historyGroups) TrackRow.MarkCurrent(group, id);
+        });
     }
 
     /// <summary>一番下の近くまで来たら、続きを自動で足す（「もっと見る」は予備）。</summary>
@@ -596,6 +611,50 @@ public sealed partial class StatsPage : Page
         return section;
     }
 
+    private readonly Dictionary<string, string> artistIds = [];
+
+    /// <summary>名前から YouTube Music のアーティストを探す（同じ名前を優先し、無ければ最初の候補）。見つけた ID は覚える。</summary>
+    private async Task<string?> ArtistIdAsync(string name)
+    {
+        if (artistIds.TryGetValue(name, out var known)) return known;
+        var result = await AppServices.Music.SearchArtistsAsync(name);
+        if (!result.IsOk) return null;
+        var items = result.Value!.Items;
+        var hit = items.FirstOrDefault(a => string.Equals(a.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)) ?? items.FirstOrDefault();
+        if (hit is null) return null;
+        artistIds[name] = hit.BrowseId;
+        return hit.BrowseId;
+    }
+
+    /// <summary>そのアーティストの曲を流す（アーティストのページの再生と同じ: 人気の曲から、続けて「すべての曲」）。</summary>
+    private async Task PlayArtistByNameAsync(string name, bool? shuffle = null)
+    {
+        if (await ArtistIdAsync(name) is not { } id) return;
+        var result = await AppServices.Music.ArtistAsync(id);
+        if (!result.IsOk || result.Value!.TopSongs.Count == 0) return;
+        var artist = result.Value;
+        var all = artist.AllSongsPlaylistId is { } allId ? AppServices.Music.FullPlaylistAsync(allId) : null;
+        await ArtistPage.PlayArtistAsync(AppServices.Player, id, artist.TopSongs, 0, shuffle, all);
+    }
+
+    private MenuFlyout ArtistMenu(string name)
+    {
+        var menu = new MenuFlyout();
+        var play = new MenuFlyoutItem { Text = L.T("再生", "Play"), Icon = new FontIcon { Glyph = "\uE768" } };
+        play.Click += (_, _) => _ = PlayArtistByNameAsync(name);
+        var shuffle = new MenuFlyoutItem { Text = L.T("シャッフル再生", "Shuffle play"), Icon = new FontIcon { Glyph = "\uE8B1" } };
+        shuffle.Click += (_, _) => _ = PlayArtistByNameAsync(name, true);
+        var open = new MenuFlyoutItem { Text = L.T("アーティストのページを開く", "Open artist page"), Icon = new FontIcon { Glyph = "\uE8A7" } };
+        open.Click += async (_, _) =>
+        {
+            if (await ArtistIdAsync(name) is { } id) Nav.Artist(id);
+        };
+        menu.Items.Add(play);
+        menu.Items.Add(shuffle);
+        menu.Items.Add(open);
+        return menu;
+    }
+
     private StackPanel ArtistSection(string title, IReadOnlyList<Ranked> rows, Dictionary<string, ListenEntry> reps, int version)
     {
         var section = new StackPanel { Spacing = 0 };
@@ -605,7 +664,9 @@ public sealed partial class StatsPage : Page
         {
             var entry = reps[r.Key];
             var (song, known) = ListenArtwork.Quick(entry);
-            var row = Row((rank++).ToString(), Ui.Small(song.ThumbnailUrl), true, r.Name, L.T($"{r.Plays} 回 • {Duration(r.Seconds)}", $"{r.Plays} plays • {Duration(r.Seconds)}"), null);
+            var name = r.Name;
+            var row = Row((rank++).ToString(), Ui.Small(song.ThumbnailUrl), true, r.Name, L.T($"{r.Plays} 回 • {Duration(r.Seconds)}", $"{r.Plays} plays • {Duration(r.Seconds)}"), null,
+                () => _ = PlayArtistByNameAsync(name), () => ArtistMenu(name));
             section.Children.Add(row);
             if (known) continue;
             pendingArt++;
@@ -642,12 +703,13 @@ public sealed partial class StatsPage : Page
     }
 
     /// <summary>曲の行と同じ寸法（高さ 56・順位 32・画像 40）の行。画像が無いものはアイコン。</summary>
-    private static Grid Row(string number, ImageSource? image, bool round, string name, string detail, string? glyph)
+    private static Grid Row(string number, ImageSource? image, bool round, string name, string detail, string? glyph, Action? play = null, Func<MenuFlyout>? menu = null)
     {
-        var grid = new Grid { Height = 56, ColumnSpacing = 12 };
+        var grid = new Grid { Height = 56, ColumnSpacing = 12, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
         grid.Children.Add(new TextBlock { Text = number, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
         var art = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(round ? 20 : 4), Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"] };
         if (image is not null) art.Child = new Image { Source = image, Stretch = Stretch.UniformToFill };
@@ -659,6 +721,20 @@ public sealed partial class StatsPage : Page
         text.Children.Add(new TextBlock { Text = detail, Style = (Style)Application.Current.Resources["SubtleTextStyle"] });
         Grid.SetColumn(text, 2);
         grid.Children.Add(text);
+        if (menu is not null)
+        {
+            var more = new Button { Style = (Style)Application.Current.Resources["IconButtonStyle"], Content = new FontIcon { Glyph = "\uE712", FontSize = 14 } };
+            more.Click += (_, _) => menu().ShowAt(more);
+            Grid.SetColumn(more, 3);
+            grid.Children.Add(more);
+        }
+        if (play is not null)
+            grid.Tapped += (_, e) =>
+            {
+                for (var d = e.OriginalSource as DependencyObject; d is not null; d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d))
+                    if (d is Button) return;
+                play();
+            };
         return grid;
     }
 }
