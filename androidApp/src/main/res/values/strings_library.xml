@@ -5,6 +5,9 @@
     <string name="library_liked_songs">Liked music</string>
     <string name="library_liked_songs_subtitle">Playlist • Auto</string>
     <string name="library_title">Library</string>
+    <string name="library_source_ytm">YouTube Music</string>
+    <string name="library_source_rss">RSS (podcasts)</string>
+    <string name="library_source_label">Library source</string>
     <string name="library_create_playlist">Create playlist</string>
     <string name="library_filter_playlists">Playlists</string>
     <string name="library_filter_artists">Artists</string>

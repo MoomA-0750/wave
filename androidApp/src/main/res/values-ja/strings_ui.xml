@@ -160,4 +160,8 @@
     <plurals name="ai_added">
         <item quantity="other">「%1$s」に %2$d 曲追加しました</item>
     </plurals>
+    <string name="ai_replace_title">いまの再生を置き換えますか？</string>
+    <string name="ai_replace_message">Claude が %1$d 曲をキューにして、いま流れている曲から切り替えて再生しようとしています。</string>
+    <string name="ai_replace_confirm">置き換える</string>
+    <string name="ai_replace_cancel">やめる</string>
 </resources>

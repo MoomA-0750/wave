@@ -5,6 +5,9 @@
     <string name="library_liked_songs">高く評価した曲</string>
     <string name="library_liked_songs_subtitle">プレイリスト • 自動</string>
     <string name="library_title">ライブラリ</string>
+    <string name="library_source_ytm">YouTube Music</string>
+    <string name="library_source_rss">RSS（ポッドキャスト）</string>
+    <string name="library_source_label">ライブラリのソース</string>
     <string name="library_create_playlist">プレイリストを作成</string>
     <string name="library_filter_playlists">プレイリスト</string>
     <string name="library_filter_artists">アーティスト</string>

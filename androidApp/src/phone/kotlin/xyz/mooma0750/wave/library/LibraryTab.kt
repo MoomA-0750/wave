@@ -30,6 +30,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +109,9 @@ fun LibraryTabScreen(
     // 並べ方と表示は設定に保存する（Windows・Mac・iPhone と同じ）。読めるまでは既定で出す
     val sort by settings.librarySort.collectAsStateWithLifecycle(initialValue = LibrarySort.Recents)
     val grid by settings.libraryGrid.collectAsStateWithLifecycle(initialValue = false)
+    // ソース（YouTube Music / RSS。見出しの横のプルダウン）。RSS では種類の絞り込みを出さない
+    val source by settings.librarySource.collectAsStateWithLifecycle(initialValue = LibrarySource.YouTubeMusic)
+    val rss = source == LibrarySource.Rss
     val settingsScope = androidx.compose.runtime.rememberCoroutineScope()
     // Spotify の「マイライブラリを検索」: 虫めがねを押すと入力欄に広がる
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -116,15 +124,15 @@ fun LibraryTabScreen(
     var creating by remember { mutableStateOf(false) }
     // 「高く評価した曲」は並べ方に関わらず先頭に留める（Spotify の「お気に入りの曲」と同じ）。
     // 絵は YouTube Music の親指の画像でなく、アプリの絵（ホームと同じ。Windows・Mac とも同じ）
-    val entries = LibraryOrder.arrange(state, filter, sort, query).filterNot { it is LibraryEntry.Playlist && MusicRepository.isLikedSongs(it.playlist.playlistId) }
+    val entries = LibraryOrder.arrange(state, if (rss) null else filter, sort, query, source).filterNot { it is LibraryEntry.Playlist && MusicRepository.isLikedSongs(it.playlist.playlistId) }
     val liked = PlaylistSummary(MusicRepository.LIKED_SONGS, stringResource(R.string.library_liked_songs), stringResource(R.string.library_liked_songs_subtitle), null)
-    val showLiked = (filter == null || filter == LibraryFilter.Playlists) && LibraryOrder.matches(liked.title, liked.subtitle, query)
+    val showLiked = !rss && (filter == null || filter == LibraryFilter.Playlists) && LibraryOrder.matches(liked.title, liked.subtitle, query)
     // 「ダウンロード」も「高く評価した曲」と同じく、いつも先頭の方に出す（ADR-0016 の 14）
     val downloadsEntry = PlaylistSummary(DOWNLOADS_ENTRY_ID, stringResource(R.string.downloads_title), stringResource(R.string.downloads_library_subtitle), null)
-    val showDownloads = onOpenDownloads != null && filter == null && LibraryOrder.matches(downloadsEntry.title, downloadsEntry.subtitle, query)
+    val showDownloads = !rss && onOpenDownloads != null && filter == null && LibraryOrder.matches(downloadsEntry.title, downloadsEntry.subtitle, query)
     // ポッドキャストに絞ったときは、先頭に「新しいエピソード」（保存した番組の新しいエピソードの自動のプレイリスト）
     val newEpisodes = PlaylistSummary(MusicRepository.NEW_EPISODES, stringResource(R.string.library_new_episodes), stringResource(R.string.library_new_episodes_subtitle), null)
-    val showNewEpisodes = filter == LibraryFilter.Podcasts && LibraryOrder.matches(newEpisodes.title, newEpisodes.subtitle, query)
+    val showNewEpisodes = !rss && filter == LibraryFilter.Podcasts && LibraryOrder.matches(newEpisodes.title, newEpisodes.subtitle, query)
     // 「新しいエピソード」は番組のページと同じ形で返るので、番組のページで開く
     val openNewEpisodes = { onOpenPodcast(xyz.mooma0750.wave.core.music.PodcastSummary(MusicRepository.NEW_EPISODES_BROWSE, newEpisodes.title, null, null)) }
     val open = { entry: LibraryEntry ->
@@ -139,10 +147,13 @@ fun LibraryTabScreen(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.statusBarsPadding().padding(start = KasaneSpace.s4, end = KasaneSpace.s1, top = KasaneSpace.s2), verticalAlignment = Alignment.CenterVertically) {
             if (showAvatar) Avatar(account, 32.dp)
-            Text(stringResource(R.string.library_title), Modifier.weight(1f).padding(start = if (showAvatar) 12.dp else 0.dp), style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(R.string.library_title), Modifier.padding(start = if (showAvatar) 12.dp else 0.dp), style = MaterialTheme.typography.headlineSmallEmphasized)
+            SourceDropdown(source) { settingsScope.launch { settings.setLibrarySource(it) } }
+            Spacer(Modifier.weight(1f))
             IconAction(R.drawable.ic_add, stringResource(R.string.library_create_playlist), { creating = true })
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = KasaneSpace.s4, vertical = KasaneSpace.s2), horizontalArrangement = Arrangement.spacedBy(KasaneSpace.s2)) {
+        // RSS はポッドキャストだけなので、種類のチップは出さない
+        if (!rss) LazyRow(contentPadding = PaddingValues(horizontal = KasaneSpace.s4, vertical = KasaneSpace.s2), horizontalArrangement = Arrangement.spacedBy(KasaneSpace.s2)) {
             items(LibraryFilter.entries) { option ->
                 FilterChip(
                     selected = filter == option,
@@ -224,6 +235,42 @@ fun LibraryTabScreen(
         )
     }
 }
+
+/** 見出しの横のソースのプルダウン（Spotify の「Your Library」と同じ置き場）。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SourceDropdown(
+    source: LibrarySource,
+    onChange: (LibrarySource) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(sourceLabel(source))
+            Spacer(Modifier.width(4.dp))
+            Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = stringResource(R.string.library_source_label), modifier = Modifier.size(18.dp))
+        }
+        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                LibrarySource.entries.forEachIndexed { index, option ->
+                    SelectableDropdownMenuItem(
+                        selected = option == source,
+                        onClick = {
+                            onChange(option)
+                            open = false
+                        },
+                        text = { Text(sourceLabel(option)) },
+                        shapes = MenuDefaults.itemShape(index, LibrarySource.entries.size),
+                        selectedLeadingIcon = { MenuIcon(R.drawable.ic_check_circle) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun sourceLabel(option: LibrarySource): String = stringResource(if (option == LibrarySource.Rss) R.string.library_source_rss else R.string.library_source_ytm)
 
 /** マイライブラリの「ダウンロード」の行に付ける印（YouTube の ID とは重ならない形）。 */
 private const val DOWNLOADS_ENTRY_ID = "wave:downloads"

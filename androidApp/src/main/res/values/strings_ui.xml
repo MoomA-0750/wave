@@ -165,4 +165,8 @@
         <item quantity="one">Added %2$d song to “%1$s”</item>
         <item quantity="other">Added %2$d songs to “%1$s”</item>
     </plurals>
+    <string name="ai_replace_title">Replace what\'s playing?</string>
+    <string name="ai_replace_message">Claude wants to switch to a new queue of %1$d songs and stop the current song.</string>
+    <string name="ai_replace_confirm">Replace</string>
+    <string name="ai_replace_cancel">Cancel</string>
 </resources>

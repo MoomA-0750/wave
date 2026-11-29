@@ -18,6 +18,18 @@ class LibraryOrderTest {
     }
 
     @Test
+    fun sourceSplitsRssShowsFromTheRest() {
+        val rss = LibraryEntry.Podcast(xyz.mooma0750.wave.core.music.PodcastSummary(xyz.mooma0750.wave.core.music.Feed.SHOW_PREFIX + "https://x/feed", "r", null, null))
+        val yt = LibraryEntry.Podcast(xyz.mooma0750.wave.core.music.PodcastSummary("MPSPyt", "y", null, null))
+        val all = LibraryTabUiState(listOf(b, a, rss, yt), loading = false)
+        assertEquals(listOf(b, a, yt), LibraryOrder.arrange(all, null, LibrarySort.Added))
+        assertEquals(listOf(rss), LibraryOrder.arrange(all, null, LibrarySort.Added, source = LibrarySource.Rss))
+        // RSS では種類の絞り込みは効かない
+        assertEquals(listOf(rss), LibraryOrder.arrange(all, LibraryFilter.Artists, LibrarySort.Added, source = LibrarySource.Rss))
+        assertEquals(listOf(rss), LibraryOrder.arrange(all, null, LibrarySort.Added, "r", LibrarySource.Rss))
+    }
+
+    @Test
     fun otherSortsAndFilters() {
         assertEquals(listOf(b, a, c), LibraryOrder.arrange(state, null, LibrarySort.Added))
         assertEquals(listOf(a, b, c), LibraryOrder.arrange(state, null, LibrarySort.Alphabetical))

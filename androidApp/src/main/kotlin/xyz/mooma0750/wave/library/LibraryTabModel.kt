@@ -63,6 +63,12 @@ sealed interface LibraryEntry {
 /** 絞り込み（Spotify のチップ）。 */
 enum class LibraryFilter { Playlists, Artists, Albums, Podcasts }
 
+/**
+ * ライブラリのソース（見出しの横のプルダウン。Spotify の「Your Library」と同じ置き場。Windows の LibrarySource と同じ）。
+ * RSS は RSS で登録した番組だけを出し、種類の絞り込みは出さない。YouTube Music は RSS の番組を出さない。
+ */
+enum class LibrarySource { YouTubeMusic, Rss }
+
 /** 並べ方（Spotify の「最近」「追加順」「アルファベット順」）。 */
 enum class LibrarySort { Recents, Added, Alphabetical }
 
@@ -84,9 +90,14 @@ object LibraryOrder {
         filter: LibraryFilter?,
         sort: LibrarySort,
         query: String = "",
+        source: LibrarySource = LibrarySource.YouTubeMusic,
     ): List<LibraryEntry> {
         val filtered =
             state.entries.filter {
+                val isFeed = it is LibraryEntry.Podcast && xyz.mooma0750.wave.core.music.Feed.isFeedShow(it.podcast.browseId)
+                // RSS は RSS の番組だけ（種類の絞り込みは効かせない）。YouTube Music は RSS の番組を出さない
+                if (source == LibrarySource.Rss) return@filter isFeed && matches(it.title, subtitleOf(it), query)
+                if (isFeed) return@filter false
                 val kind =
                     when (filter) {
                         null -> true

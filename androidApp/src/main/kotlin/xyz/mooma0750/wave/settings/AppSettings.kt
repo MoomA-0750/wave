@@ -152,6 +152,16 @@ class AppSettings(
         store.edit { it[LIBRARY_SORT] = sort.name }
     }
 
+    /** マイライブラリのソース（YouTube Music / RSS。Windows の LibrarySource と同じ）。選んでいなければ YouTube Music。 */
+    val librarySource: Flow<xyz.mooma0750.wave.library.LibrarySource> =
+        store.data
+            .map { prefs -> prefs[LIBRARY_SOURCE]?.let { name -> xyz.mooma0750.wave.library.LibrarySource.entries.firstOrNull { it.name == name } } ?: xyz.mooma0750.wave.library.LibrarySource.YouTubeMusic }
+            .catch { if (it is IOException) emit(xyz.mooma0750.wave.library.LibrarySource.YouTubeMusic) else throw it }
+
+    suspend fun setLibrarySource(source: xyz.mooma0750.wave.library.LibrarySource) {
+        store.edit { it[LIBRARY_SOURCE] = source.name }
+    }
+
     /** マイライブラリをグリッドで出すか（既定は一覧）。 */
     val libraryGrid: Flow<Boolean> =
         store.data
@@ -237,6 +247,7 @@ class AppSettings(
         val AI_TOKEN = stringPreferencesKey("ai_token")
         val AI_NAME = stringPreferencesKey("ai_name")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
+        val LIBRARY_SOURCE = stringPreferencesKey("library_source")
         val LIBRARY_GRID = booleanPreferencesKey("library_grid")
         val DOWNLOAD_ANY_NETWORK = booleanPreferencesKey("download_any_network")
         val SMART_DOWNLOADS = booleanPreferencesKey("smart_downloads")

@@ -96,6 +96,17 @@ private fun AiChatPanel(
     val state by chat.state.collectAsStateWithLifecycle()
     val playingVideoId by chat.playingVideoId.collectAsStateWithLifecycle()
     var input by remember { mutableStateOf("") }
+    // Claude が鳴っているものを置き換えて再生しようとしたとき、実行前に確かめる
+    val replaceRequest by chat.replaceRequest.collectAsStateWithLifecycle()
+    replaceRequest?.let { request ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { request.answer(false) },
+            title = { Text(stringResource(R.string.ai_replace_title)) },
+            text = { Text(stringResource(R.string.ai_replace_message, request.count)) },
+            confirmButton = { TextButton(onClick = { request.answer(true) }) { Text(stringResource(R.string.ai_replace_confirm)) } },
+            dismissButton = { TextButton(onClick = { request.answer(false) }) { Text(stringResource(R.string.ai_replace_cancel)) } },
+        )
+    }
     var showHistory by remember { mutableStateOf(false) }
     if (showHistory) AiHistorySheet(chat, onDismiss = { showHistory = false })
     val listState = rememberLazyListState()

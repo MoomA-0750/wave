@@ -95,6 +95,9 @@ class AiChat(
     /** これまでの会話（新しく話した順）。 */
     val history: StateFlow<List<AiConversation>> = store.conversations
 
+    /** 「いまの再生を置き換えますか？」の確認待ち（あれば画面がダイアログを出す）。 */
+    val replaceRequest: StateFlow<ReplaceConfirmation.Request?> = tools.replaceConfirmation.pending
+
     /** 鳴っている曲の id（答えの中の時刻を押せるか）。 */
     val playingVideoId: StateFlow<String?> = tools.playingVideoId().stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 

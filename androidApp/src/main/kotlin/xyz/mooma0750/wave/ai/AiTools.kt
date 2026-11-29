@@ -71,6 +71,16 @@ class AiTools(
 
     private val known = HashMap<String, Song>()
 
+    /** 鳴っているものを置き換える前の確認（画面がダイアログを出す）。 */
+    val replaceConfirmation = ReplaceConfirmation()
+
+    /** 何かが鳴っているか（この端末か、映しているほかの端末）。 */
+    private suspend fun somethingPlaying(): Boolean {
+        if (container.connectV2?.remotePlayback?.value?.playing == true) return true
+        val controller = container.player.controller()
+        return withContext(Dispatchers.Main) { controller.isPlaying && controller.currentMediaItem != null }
+    }
+
     /** 頼みに付ける、今の曲と歌詞。 */
     suspend fun context(): Context {
         val song = currentSong() ?: return Context(null, null)
@@ -196,6 +206,8 @@ class AiTools(
     private suspend fun play(arguments: JsonObject): Outcome {
         val (songs, missing) = songsOf(arguments)
         if (songs.isEmpty()) return unknown(missing)
+        // いま何かが鳴っているときだけ、置き換える前に利用者へ確かめる（断られたら何もしない）
+        if (somethingPlaying() && !replaceConfirmation.confirm(songs.size)) return Outcome(error = ReplaceConfirmation.DECLINED)
         container.player.playFrom(songs, 0, null, null)
         return Outcome(JsonPrimitive("playing ${songs.size} songs"), shown = text.played(songs.size))
     }
