@@ -15,6 +15,19 @@ public sealed partial class StatsPage : Page
     {
         InitializeComponent();
         Render();
+        Loaded += async (_, _) => await ImportHistoryAsync();
+    }
+
+    /// <summary>YouTube Music の再生履歴（全端末ぶん）を取り込む。ログイン中だけ。日付は区切りから決めるので大まか（HistoryImport）。</summary>
+    private async Task ImportHistoryAsync()
+    {
+        if (!AppServices.Settings.RecordListens || !AppServices.Client.IsLoggedIn) return;
+        var result = await AppServices.Music.HistoryAsync();
+        if (!result.IsOk) return;
+        var entries = HistoryImport.ToEntries(result.Value!.Sections, DateTimeOffset.UtcNow, TimeZoneInfo.Local, AppServices.Listens.Entries);
+        var added = AppServices.Listens.Import(entries);
+        AppPaths.Log($"stats history import added={added}");
+        if (added > 0) Render();
     }
 
     private void Render()
@@ -54,7 +67,7 @@ public sealed partial class StatsPage : Page
             Body.Children.Add(Section(L.T("端末別", "By device"), s.ByDevice.Select(r => r with { Name = DeviceName(r.Name) }).ToList(), withSub: false));
     }
 
-    private static string DeviceName(string id) => id == AppServices.Listens.DeviceId ? L.T("この端末", "This device") : L.T("端末 ", "Device ") + id[..Math.Min(6, id.Length)];
+    private static string DeviceName(string id) => id == HistoryImport.DeviceId ? L.T("YouTube Music の履歴（全端末）", "YouTube Music history (all devices)") : id == AppServices.Listens.DeviceId ? L.T("この端末", "This device") : L.T("端末 ", "Device ") + id[..Math.Min(6, id.Length)];
 
     private static string Duration(long seconds) => seconds >= 3600 ? L.T($"{seconds / 3600} 時間 {seconds % 3600 / 60} 分", $"{seconds / 3600} h {seconds % 3600 / 60} m") : L.T($"{seconds / 60} 分", $"{seconds / 60} min");
 

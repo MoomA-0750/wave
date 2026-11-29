@@ -40,4 +40,27 @@ public class ListenStatsTests
         Assert.Equal(("d2", 2), (s.ByDevice[0].Name, s.ByDevice[0].Plays));
         Assert.Equal(ListenStats.SourceRss, ListenStats.SourceOf("ext:https://x"));
     }
+
+    [Fact]
+    public void HistoryDaysAreResolvedFromSectionTitles()
+    {
+        var today = new DateOnly(2026, 11, 29); // 日曜日
+        Assert.Equal(today, HistoryImport.DayOf("今日", today));
+        Assert.Equal(today.AddDays(-1), HistoryImport.DayOf("昨日", today));
+        Assert.Equal(new DateOnly(2026, 11, 27), HistoryImport.DayOf("金曜日", today));
+        Assert.Equal(new DateOnly(2026, 11, 22), HistoryImport.DayOf("日曜日", today));
+        Assert.Equal(new DateOnly(2026, 10, 15), HistoryImport.DayOf("10月", today));
+        Assert.Equal(new DateOnly(2025, 12, 15), HistoryImport.DayOf("12月", today));
+        Assert.Null(HistoryImport.DayOf("おすすめ", today));
+    }
+
+    [Fact]
+    public void HistoryImportSkipsWhatThisDeviceAlreadyRecordedTheSameDay()
+    {
+        var song = (string id) => new Wave.Core.Music.Song(id, "曲" + id, [new Wave.Core.Music.ArtistRef("X", null)], null, 200, null);
+        var sections = new[] { new Wave.Core.Music.HistorySection("今日", [song("a"), song("b"), song("b")]) };
+        var existing = new[] { E("1", "a", "X", 0) };
+        var entries = HistoryImport.ToEntries(sections, Now, TimeZoneInfo.Utc, existing);
+        Assert.Equal(["yth:b:20261129:1", "yth:b:20261129:2"], entries.Select(e => e.Id).ToArray());
+    }
 }

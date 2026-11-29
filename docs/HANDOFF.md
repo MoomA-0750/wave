@@ -102,7 +102,7 @@ appshelf（`mac.sh ios-shelf`、最新ビルド 20261124-004736）に載せ済�
 
 play_songs の実行前の確認（本人の「推し通り」）: 鳴っている曲があるときだけ、置き換える前に確認（「置き換える／やめる」。やめたら Claude へ「断られた・何もしていない」と返す）。Windows（`AiChat.cs` の `ConfirmReplaceAsync`）・Mac/iOS（`AiChat.swift` の `confirmReplace`、Mac は NSAlert、iOS は UIAlertController）に入れた。Windows・Mac はビルド通過、画面での確認は未。iOS 側のコンパイルは未確認。**Android と Linux は未実装**（Android は Java が無くコンパイルできない／Linux は ai_chat.rs が GTK・Qt 共通で確認の口が無い）。次のセッションで: Android（`AiTools.kt` の `play`）と Linux に同じ確認を足す。
 
-統計（フェーズ 4、Windows）を入れた: `Wave.Core/Stats/ListenStats.cs`（集計）・`Wave.App/Services/ListenStore.cs`（端末内の保存）・`Views/StatsPage`・`PlayerService.cs` の記録・アカウントのメニューの「統計」・SPEC に（仮）。試験 3 件通過、ビルド通過。画面の見た目は未確認。残り（フェーズ 5）: 設定の「統計を全消去」と記録の入切のスイッチ、中継の SQLite 化と `stats_*`、他の OS（Mac・Android・Linux）の記録と統計ページ、Spotify 履歴の取り込み。
+統計（フェーズ 4、Windows）を入れた: `Wave.Core/Stats/ListenStats.cs`（集計）・`Wave.App/Services/ListenStore.cs`（端末内の保存）・`Views/StatsPage`・`PlayerService.cs` の記録・アカウントのメニューの「統計」・SPEC に（仮）。試験 3 件通過、ビルド通過。画面の見た目は未確認。統計は YouTube Music の再生履歴も取り込む（`Wave.Core/Stats/HistoryImport.cs`。試験 5 件通過。実際の履歴の取り込み件数は wave.log の「stats history import added=」で見る。未確認）。残り（フェーズ 5）: 設定の「統計を全消去」と記録の入切のスイッチ、中継の SQLite 化と `stats_*`、他の OS（Mac・Android・Linux）の記録と統計ページ、Spotify 履歴の取り込み。
 
 ## 次にやること（Spotify から移す・AI 識別。再生画面の要望と並行）
 

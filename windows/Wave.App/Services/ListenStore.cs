@@ -71,6 +71,32 @@ public sealed class ListenStore
         });
     }
 
+    /// <summary>外から来た記録（YouTube の履歴など）を足す。同じ ID は足さない。足した件数を返す。</summary>
+    public int Import(IReadOnlyList<ListenEntry> incoming)
+    {
+        string json;
+        int added;
+        lock (gate)
+        {
+            var known = data.Entries.Select(e => e.Id).ToHashSet();
+            var fresh = incoming.Where(e => known.Add(e.Id)).ToList();
+            if (fresh.Count == 0) return 0;
+            data.Entries.AddRange(fresh);
+            data.Entries.Sort((a, b) => a.PlayedAtMs.CompareTo(b.PlayedAtMs));
+            if (data.Entries.Count > Limit) data.Entries.RemoveRange(0, data.Entries.Count - Limit);
+            json = JsonSerializer.Serialize(data);
+            added = fresh.Count;
+        }
+        try
+        {
+            lock (gate) File.WriteAllText(path, json);
+        }
+        catch (IOException)
+        {
+        }
+        return added;
+    }
+
     /// <summary>端末の中の聴取ログを全部消す（設定の「統計を全消去」）。</summary>
     public void Clear()
     {
