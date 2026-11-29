@@ -143,7 +143,7 @@ impl Downloads {
     }
 
     /// 再生を見張って、聴いた曲を数える（同じ曲は1回の再生で1回まで）。
-    pub fn track_listens(self: &Rc<Self>, playback: &Rc<Playback>) {
+    pub fn track_listens(self: &Rc<Self>, playback: &Rc<Playback>, on_listen: impl Fn(&Song, u32) + 'static) {
         let (weak, playback) = (Rc::downgrade(self), playback.clone());
         let counted: RefCell<Option<String>> = RefCell::default();
         let listened = Cell::new(0u64);
@@ -165,6 +165,7 @@ impl Downloads {
                 if listened.get() >= threshold && counted.borrow().is_none() {
                     *counted.borrow_mut() = id;
                     downloads.record_listen(&song);
+                    on_listen(&song, (listened.get() / 1000) as u32);
                     // YouTube Music の再生履歴にも載せる（設定で切れる。ライブは送らない。Windows と同じ基準）
                     if downloads.settings.borrow().send_history && !song.is_live && downloads.repo.client().is_logged_in() {
                         let position = playback.player().position_ms().unwrap_or(0) as f64 / 1000.0;

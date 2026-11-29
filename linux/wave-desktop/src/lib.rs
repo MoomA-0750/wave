@@ -9,6 +9,7 @@ pub mod connect;
 pub mod discord_status;
 pub mod downloads;
 pub mod keyring;
+pub mod listen_store;
 pub mod labels;
 pub mod lang;
 pub mod mpris;

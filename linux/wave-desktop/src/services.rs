@@ -19,6 +19,8 @@ pub struct Services {
     pub resolver: StreamResolver,
     /// ダウンロード（取った曲・丸ごと取ったもの）。設定もここが持つ。
     pub downloads: Rc<downloads::Downloads>,
+    /// この端末の聴取ログ（統計）。
+    pub listens: crate::listen_store::ListenStore,
     /// 端末の連携。
     pub connect: Rc<connect::Connect>,
     /// 登録したアーティストの新作。
@@ -46,7 +48,15 @@ impl Services {
             repo.clone(),
         );
         // 聴いた曲を数える（スマートダウンロードの「いつも聴いている」に使う）
-        downloads.track_listens(&playback);
+        let listens = crate::listen_store::ListenStore::open();
+        {
+            let (listens, downloads) = (listens.clone(), downloads.clone());
+            downloads.clone().track_listens(&playback, move |song, seconds| {
+                if downloads.settings.borrow().record_listens {
+                    listens.record(song, seconds);
+                }
+            });
+        }
         // 前回のキューを戻し、以後は変わるたびに書く（同じログインのときだけ）
         queue_store::attach(&playback, repo.client().obtained_at(), repo.client().data_sync_id());
         let lyrics = wave_core::lyrics::service::LyricsService::new(
@@ -79,6 +89,7 @@ impl Services {
             playback,
             resolver,
             downloads,
+            listens,
             connect,
             releases,
             podcasts,
