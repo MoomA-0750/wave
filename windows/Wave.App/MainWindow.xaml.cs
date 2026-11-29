@@ -412,6 +412,8 @@ public sealed partial class MainWindow : Window
     private void RenderChips()
     {
         FilterChips.Children.Clear();
+        // RSS はポッドキャストだけなので、種類のチップは出さない
+        FilterChips.Visibility = Ui.Hide(AppServices.Settings.LibrarySource == "rss");
         foreach (var (kind, title) in new[] { ("playlist", L.T("プレイリスト", "Playlists")), ("artist", L.T("アーティスト", "Artists")), ("album", L.T("アルバム", "Albums")), ("podcast", L.T("ポッドキャスト", "Podcasts")) })
         {
             var chip = new ToggleButton { Content = title, IsChecked = libraryKind == kind, CornerRadius = new CornerRadius(14), Padding = new Thickness(8, 4, 8, 5) };
@@ -441,15 +443,20 @@ public sealed partial class MainWindow : Window
         var lib = AppServices.Library;
         var filter = LibraryFilter.Text.Trim();
         var entries = new List<LibraryEntry>();
-        if (libraryKind is null or "playlist")
+        var rss = AppServices.Settings.LibrarySource == "rss";
+        SourceButton.Content = rss ? L.T("RSS（ポッドキャスト）", "RSS (podcasts)") : "YouTube Music";
+        SourceYtm.IsChecked = !rss;
+        SourceRss.IsChecked = rss;
+        if (rss) libraryKind = null;
+        if (!rss && libraryKind is null or "playlist")
         {
             entries.AddRange(lib.Playlists.Select(p => new LibraryEntry(p.Title, L.T("プレイリスト", "Playlist") + (string.IsNullOrEmpty(p.Subtitle) ? "" : " • " + p.Subtitle), p.ThumbnailUrl, new HomeItem.PlaylistItem(p))));
         }
-        if (libraryKind is null or "artist") entries.AddRange(lib.Artists.Select(a => new LibraryEntry(a.Name, L.T("アーティスト", "Artist"), a.ThumbnailUrl, new HomeItem.ArtistItem(a))));
-        if (libraryKind is null or "album") entries.AddRange(lib.Albums.Select(a => new LibraryEntry(a.Title, AlbumSubtitle(a.Subtitle), a.ThumbnailUrl, new HomeItem.AlbumItem(a))));
+        if (!rss && libraryKind is null or "artist") entries.AddRange(lib.Artists.Select(a => new LibraryEntry(a.Name, L.T("アーティスト", "Artist"), a.ThumbnailUrl, new HomeItem.ArtistItem(a))));
+        if (!rss && libraryKind is null or "album") entries.AddRange(lib.Albums.Select(a => new LibraryEntry(a.Title, AlbumSubtitle(a.Subtitle), a.ThumbnailUrl, new HomeItem.AlbumItem(a))));
         // YouTube で保存した番組の後ろに、RSS で登録した番組（この端末だけ、ADR-0012）を並べる（Android と同じ）
-        if (libraryKind is null or "podcast")
-            entries.AddRange(lib.Podcasts.Concat(AppServices.FeedLibrary.State.Subscriptions.Select(f => f.Summary)).DistinctBy(c => c.BrowseId)
+        if (rss || libraryKind is null or "podcast")
+            entries.AddRange(lib.Podcasts.Where(c => !rss && !Feed.IsFeedShow(c.BrowseId)).Concat(AppServices.FeedLibrary.State.Subscriptions.Select(f => f.Summary)).DistinctBy(c => c.BrowseId)
                 .Select(c => new LibraryEntry(c.Title, L.T("ポッドキャスト", "Podcast") + (string.IsNullOrEmpty(c.Author) ? "" : " • " + c.Author), c.ThumbnailUrl, new HomeItem.PodcastItem(c))));
         if (filter.Length > 0) entries = entries.Where(e => e.Title.Contains(filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
         var sort = AppServices.Settings.LibrarySort;
@@ -462,13 +469,13 @@ public sealed partial class MainWindow : Window
                 .ThenBy(x => x.i).Select(x => x.e).ToList();
         }
         // ダウンロードは高く評価した曲の次（いつも先頭の方。ADR-0016 の 14）
-        if (libraryKind is null or "playlist" && (filter.Length == 0 || L.T("ダウンロード", "Downloads").Contains(filter, StringComparison.CurrentCultureIgnoreCase)))
+        if (!rss && libraryKind is null or "playlist" && (filter.Length == 0 || L.T("ダウンロード", "Downloads").Contains(filter, StringComparison.CurrentCultureIgnoreCase)))
             entries.Insert(0, new LibraryEntry(L.T("ダウンロード", "Downloads"), L.T("プレイリスト • 自動 • ", "Playlist • Auto • ") + L.Songs(AppServices.Downloads.DownloadedCount), null, null, isDownloads: true));
         // 高く評価した曲はいつも先頭（Spotify の「お気に入りの曲」と同じ）
-        if (libraryKind is null or "playlist" && (filter.Length == 0 || L.T("高く評価した曲", "Liked music").Contains(filter)))
+        if (!rss && libraryKind is null or "playlist" && (filter.Length == 0 || L.T("高く評価した曲", "Liked music").Contains(filter)))
             entries.Insert(0, new LibraryEntry(L.T("高く評価した曲", "Liked music"), L.T("プレイリスト • 自動", "Playlist • Auto"), lib.LikedThumbnail, null, isLiked: true));
         // ポッドキャストで絞ったときは、保存した番組の新しいエピソード（自動のプレイリスト）を先頭に（Android と同じ）
-        if (libraryKind == "podcast" && (filter.Length == 0 || L.T("新しいエピソード", "New episodes").Contains(filter)))
+        if (!rss && libraryKind == "podcast" && (filter.Length == 0 || L.T("新しいエピソード", "New episodes").Contains(filter)))
             entries.Insert(0, new LibraryEntry(L.T("新しいエピソード", "New episodes"), L.T("プレイリスト • 自動", "Playlist • Auto"), null,
                 new HomeItem.PodcastItem(new PodcastSummary(MusicRepository.NewEpisodesBrowse, L.T("新しいエピソード", "New episodes"), null, null))));
         LibraryList.ItemsSource = entries;
@@ -488,6 +495,14 @@ public sealed partial class MainWindow : Window
         SortRecent.IsChecked = sort == "recent";
         SortAdded.IsChecked = sort == "added";
         SortAlpha.IsChecked = sort == "alpha";
+    }
+
+    private void OnSource(object sender, RoutedEventArgs e)
+    {
+        AppServices.Settings.LibrarySource = (sender as FrameworkElement)?.Tag as string == "rss" ? "rss" : "ytm";
+        AppServices.Settings.Save();
+        RenderChips();
+        RenderLibrary();
     }
 
     private void OnLibraryViewToggle(object sender, RoutedEventArgs e)

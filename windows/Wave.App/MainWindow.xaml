@@ -105,7 +105,16 @@
                     <Grid Padding="16,12,8,4">
                         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                             <FontIcon Glyph="&#xE8F1;" FontSize="18" />
-                            <TextBlock Text="{x:Bind app:L.T('ライブラリ', 'Library')}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind app:L.T('ライブラリ', 'Library')}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                            <!-- ソースのプルダウン（Spotify の「Your Library」と同じ置き場）。選ぶと下の種類と一覧がそのソースの中身になる -->
+                            <DropDownButton x:Name="SourceButton" Content="YouTube Music" Padding="10,2" CornerRadius="14" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind app:L.T('ライブラリのソース', 'Library source')}">
+                                <DropDownButton.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                        <RadioMenuFlyoutItem x:Name="SourceYtm" Text="YouTube Music" GroupName="source" Tag="ytm" Click="OnSource" />
+                                        <RadioMenuFlyoutItem x:Name="SourceRss" Text="{x:Bind app:L.T('RSS（ポッドキャスト）', 'RSS (podcasts)')}" GroupName="source" Tag="rss" Click="OnSource" />
+                                    </MenuFlyout>
+                                </DropDownButton.Flyout>
+                            </DropDownButton>
                         </StackPanel>
                         <Button x:Name="CreateButton" HorizontalAlignment="Right" Style="{StaticResource IconButtonStyle}" Click="OnCreatePlaylist" ToolTipService.ToolTip="{x:Bind app:L.T('プレイリストを作成', 'Create playlist')}">
                             <FontIcon Glyph="&#xE710;" FontSize="14" />

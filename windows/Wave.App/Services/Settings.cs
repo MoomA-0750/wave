@@ -18,6 +18,8 @@ public sealed class Settings
     public bool OriginalTitles { get; set; }
     /// <summary>マイライブラリの並べ方（recent: 最近再生した順・added: 最近追加した順・alpha: アルファベット順）と、グリッドで出すか。</summary>
     public string LibrarySort { get; set; } = "recent";
+    /// <summary>ライブラリのソース。"ytm"（YouTube Music）か "rss"（RSS のポッドキャスト）。</summary>
+    public string LibrarySource { get; set; } = "ytm";
     public bool LibraryGrid { get; set; }
     /// <summary>プレイリストごとに選んだ並べ方（`Added:desc` など）。Android と同じく開くたびにサーバーへ明示して送る。</summary>
     public Dictionary<string, string> PlaylistOrders { get; set; } = [];
