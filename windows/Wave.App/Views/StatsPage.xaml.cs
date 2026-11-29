@@ -319,15 +319,22 @@ public sealed partial class StatsPage : Page
         return Task.CompletedTask;
     }
 
-    /// <summary>曲の行を押したら再生する（履歴の一覧）。Spotify の取り込みで YouTube Music に見つからなかった曲は再生できない。</summary>
+    /// <summary>履歴の行を押したら、その行から下へ、画面に出ている順でキューに入れて再生する。</summary>
     private void OnItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is TrackRow row) Play(row);
+        if (e.ClickedItem is TrackRow row) PlayFrom(historyGroups.SelectMany(g => g).ToList(), row);
     }
 
-    private static void Play(TrackRow row)
+    /// <summary>
+    /// 一覧に出ている順のまま、押した行から流す（一覧の上の曲も、キューの前に残る）。
+    /// Spotify の取り込みで YouTube Music に見つからなかった曲は再生できないので、キューに入れない。
+    /// </summary>
+    private static void PlayFrom(IReadOnlyList<TrackRow> rows, TrackRow clicked)
     {
-        if (!row.Song.VideoId.StartsWith("spotify:", StringComparison.Ordinal)) AppServices.Player.PlaySong(row.Song);
+        var playable = rows.Where(r => !Unmatched(r.Song)).ToList();
+        var index = playable.IndexOf(clicked);
+        if (index < 0) return;
+        AppServices.Player.PlayList(playable.Select(r => r.Song).ToList(), index);
     }
 
     /// <summary>よく聴く曲の行（ItemsControl）。行の「その他」ボタンを押したときは再生しない。</summary>
@@ -335,7 +342,7 @@ public sealed partial class StatsPage : Page
     {
         for (var d = e.OriginalSource as DependencyObject; d is not null; d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d))
             if (d is Button) return;
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is TrackRow row) Play(row);
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is TrackRow row) PlayFrom(topRows.ToList(), row);
     }
 
     private const string TakeoutUrl = "https://takeout.google.com/";
