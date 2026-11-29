@@ -131,22 +131,29 @@ public sealed partial class StatsPage : Page
 
     private static bool Unmatched(Song song) => song.VideoId.StartsWith("spotify:", StringComparison.Ordinal);
 
-    /// <summary>見つからなかった曲（Spotify の取り込みで YouTube Music に対応が無いもの）のメニュー。それ以外は曲の通常のメニュー。</summary>
+    /// <summary>
+    /// 行のメニュー。見つからなかった曲（Spotify の取り込みで対応が無いもの）は対応づけとリンクのコピーだけ。
+    /// それ以外は曲の通常のメニューの末尾に足す（再生できない曲・違う曲に当たってしまった曲を、別の曲へ直せるように）。
+    /// </summary>
     private MenuFlyout RowMenu(TrackRow row, ListenEntry e)
     {
-        if (!Unmatched(row.Song)) return SongMenu.Build(row.Song);
-        var menu = new MenuFlyout();
-        var match = new MenuFlyoutItem { Text = L.T("YouTube Music の曲に対応づける…", "Match to a YouTube Music song…"), Icon = new FontIcon { Glyph = "\uE721" } };
+        var menu = Unmatched(row.Song) ? new MenuFlyout() : SongMenu.Build(row.Song);
+        if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        var match = new MenuFlyoutItem { Text = L.T("別の YouTube Music の曲に対応づける…", "Match to another YouTube Music song…"), Icon = new FontIcon { Glyph = "\uE721" } };
+        if (Unmatched(row.Song)) match.Text = L.T("YouTube Music の曲に対応づける…", "Match to a YouTube Music song…");
         match.Click += async (_, _) => await MatchDialogAsync(e);
         menu.Items.Add(match);
-        var copy = new MenuFlyoutItem { Text = L.T("Spotify のリンクをコピー", "Copy Spotify link"), Icon = new FontIcon { Glyph = "\uE8C8" } };
-        copy.Click += (_, _) =>
+        if (e.Source == ListenStats.SourceSpotifyImport)
         {
-            var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            data.SetText(SpotifyLink(e));
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
-        };
-        menu.Items.Add(copy);
+            var copy = new MenuFlyoutItem { Text = L.T("Spotify のリンクをコピー", "Copy Spotify link"), Icon = new FontIcon { Glyph = "\uE8C8" } };
+            copy.Click += (_, _) =>
+            {
+                var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                data.SetText(SpotifyLink(e));
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+            };
+            menu.Items.Add(copy);
+        }
         return menu;
     }
 
@@ -204,7 +211,7 @@ public sealed partial class StatsPage : Page
         };
         list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedIndex >= 0;
         var panel = new StackPanel { Spacing = 10, Width = 460 };
-        panel.Children.Add(new TextBlock { Text = $"Spotify: {e.Title} • {e.Artist}", Style = (Style)Application.Current.Resources["SubtleTextStyle"], TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = $"{e.Title} • {e.Artist}", Style = (Style)Application.Current.Resources["SubtleTextStyle"], TextWrapping = TextWrapping.Wrap });
         var bar = new Grid { ColumnSpacing = 8 };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
