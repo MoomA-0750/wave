@@ -103,6 +103,20 @@ public sealed partial class SpotifyTransfer(DispatcherQueue ui)
         Session = TransferSession.Load(FilePath);
         // 書いている・突き合わせている途中で閉じたものは、その段階の「止めた」ところから
         if (Session is not null) AppPaths.Log($"transfer restored stage={Session.Stage} items={Session.Items.Count} done={Session.Done.Count}");
+        if (Session is { Stage: >= TransferStage.Review }) ShareMatches(Session);
+    }
+
+    /// <summary>突き合わせた結果を統計（聴取ログの曲・アートワーク）でも使う。移行の作業は消しても、ここへ覚えたものは残る。</summary>
+    private static void ShareMatches(TransferSession session)
+    {
+        try
+        {
+            AppPaths.Log($"transfer matches shared with stats count={ListenArtwork.AddMatches(session)}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AppPaths.Log($"transfer share failed type={e.GetType().Name}");
+        }
     }
 
     private void Save(TransferSession session)
@@ -287,6 +301,7 @@ public sealed partial class SpotifyTransfer(DispatcherQueue ui)
         AppPaths.Log($"transfer match stop={stop} matched={items.Count(i => i.Status == MatchStatus.Matched)} review={items.Count(i => i.Status == MatchStatus.Review)} notfound={items.Count(i => i.Status == MatchStatus.NotFound)} pending={items.Count(i => i.Status == MatchStatus.Pending)}");
         if (stop == TransferStop.None) session.Stage = TransferStage.Review;
         Save(session);
+        ShareMatches(session);
         Set(null, StopMessage(stop));
         Finished?.Invoke("match", stop);
     }
@@ -323,6 +338,7 @@ public sealed partial class SpotifyTransfer(DispatcherQueue ui)
         AppPaths.Log($"transfer write stop={stop} playlists={summary.Playlists} songs={summary.PlaylistSongs} missing={summary.PlaylistMissing} written={summary.Written} already={summary.Already} failed={summary.Failed}");
         session.Stage = TransferStage.Finished;
         Save(session);
+        ShareMatches(session);
         // 作ったプレイリスト・保存したアルバム・登録したアーティストをライブラリにすぐ出す
         if (summary.Written > 0) _ = AppServices.Library.RefreshAsync();
         Set(null, StopMessage(stop));

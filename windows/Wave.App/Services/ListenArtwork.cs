@@ -30,7 +30,9 @@ public static class ListenArtwork
         }
     }
 
-    private static string Key(ListenEntry e) => e.Title.Trim().ToLowerInvariant() + "\u0001" + e.Artist.Trim().ToLowerInvariant();
+    private static string Key(string title, string artist) => title.Trim().ToLowerInvariant() + "\u0001" + artist.Trim().ToLowerInvariant();
+
+    private static string Key(ListenEntry e) => Key(e.Title, e.Artist);
 
     private static bool Real(string videoId) => !videoId.StartsWith("spotify:", StringComparison.Ordinal) && !videoId.StartsWith("ext:", StringComparison.Ordinal);
 
@@ -74,6 +76,31 @@ public static class ListenArtwork
         {
             Limit.Release();
         }
+    }
+
+    /// <summary>
+    /// Spotify からの移行で突き合わせた結果（Spotify の曲 → YouTube Music の曲）を、統計の曲の解決に取り込む。
+    /// 検索で探すより、移行で本人が確かめた・選んだ結果のほうが確かなので、同じ曲は上書きする。取り込んだ件数を返す。
+    /// </summary>
+    public static int AddMatches(Wave.Core.Transfer.TransferSession session)
+    {
+        var added = 0;
+        lock (Gate)
+        {
+            foreach (var item in session.Items)
+            {
+                if (item.Kind != Wave.Core.Transfer.TransferKind.Track || item.Chosen is not { } chosen || item.Artists.Count == 0) continue;
+                if (item.Status != Wave.Core.Transfer.MatchStatus.Matched && !item.Manual && !item.AiPicked) continue; // 自信のない自動の候補は使わない（検索で探す）
+                var value = new Cached(chosen.Id, item.Album, null, chosen.ThumbnailUrl, chosen.DurationSeconds ?? (item.DurationMs is { } ms ? ms / 1000 : null));
+                var key = Key(item.Title, item.Artists[0]);
+                if (cache.TryGetValue(key, out var old) && old == value) continue;
+                cache[key] = value;
+                added++;
+            }
+            if (added > 0) dirty = true;
+        }
+        Save();
+        return added;
     }
 
     /// <summary>覚えた結果をファイルに書く（画面の行を解決し終えたあとに呼ぶ）。</summary>
