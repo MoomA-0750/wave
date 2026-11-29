@@ -700,6 +700,12 @@ public static class DebugCommands
                 AppPaths.Log("debug history-shape " + (shape.IsOk ? string.Join(" ; ", shape.Value!.Distinct().Take(20)) : "failed " + shape.Failure));
                 break;
             }
+            case "stats-remove-spotify":
+                AppPaths.Log($"debug stats-remove-spotify removed={AppServices.Listens.RemoveWhere(e => e.Id.StartsWith("spotify:", StringComparison.Ordinal))}");
+                break;
+            case "stats-import":
+                AppPaths.Log("debug stats-import " + await Views.StatsPage.ImportPathsAsync([arg]) + $" total={AppServices.Listens.Entries.Count}");
+                break;
             case "stats":
                 Nav.Stats();
                 break;

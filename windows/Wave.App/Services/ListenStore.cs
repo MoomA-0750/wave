@@ -9,7 +9,7 @@ namespace Wave.App.Services;
 /// </summary>
 public sealed class ListenStore
 {
-    private const int Limit = 50_000;
+    private const int Limit = 300_000;
 
     private sealed class Persisted
     {
@@ -95,6 +95,62 @@ public sealed class ListenStore
         {
         }
         return added;
+    }
+
+    /// <summary>
+    /// Spotify の履歴を足す。通常版（endTime が分まで）と拡張版（秒まで）は同じ再生を別の時刻の形で持つので、
+    /// 同じ曲が 2 分以内にあれば同じ再生とみなす。重なったときは、新しい platform の付いた拡張版を残す。
+    /// </summary>
+    public int ImportSpotify(IReadOnlyList<ListenEntry> incoming)
+    {
+        const long Window = 120_000;
+        lock (gate)
+        {
+            string K(ListenEntry e) => e.Title + "\u0001" + e.Artist;
+            var byKey = new Dictionary<string, List<ListenEntry>>();
+            foreach (var e in data.Entries.Where(e => e.Source == ListenStats.SourceSpotifyImport))
+            {
+                if (!byKey.TryGetValue(K(e), out var list)) byKey[K(e)] = list = [];
+                list.Add(e);
+            }
+            var drop = new HashSet<string>();
+            var fresh = new List<ListenEntry>();
+            var known = data.Entries.Select(e => e.Id).ToHashSet();
+            foreach (var e in incoming)
+            {
+                if (known.Contains(e.Id)) continue;
+                var near = byKey.GetValueOrDefault(K(e))?.FirstOrDefault(x => Math.Abs(x.PlayedAtMs - e.PlayedAtMs) <= Window && !drop.Contains(x.Id));
+                if (near is not null)
+                {
+                    // 既にある方が通常版で、これが拡張版なら入れ替える。それ以外は同じ再生なので足さない
+                    if (near.DeviceId == "spotify:export" && e.DeviceId != "spotify:export") drop.Add(near.Id);
+                    else continue;
+                }
+                fresh.Add(e);
+            }
+            if (drop.Count > 0) data.Entries.RemoveAll(e => drop.Contains(e.Id));
+            return Import(fresh);
+        }
+    }
+
+    /// <summary>条件に合う記録を消す（取り込みの作り直し用）。消した件数を返す。</summary>
+    public int RemoveWhere(Func<ListenEntry, bool> match)
+    {
+        lock (gate)
+        {
+            var removed = data.Entries.RemoveAll(e => match(e));
+            if (removed > 0)
+            {
+                try
+                {
+                    File.WriteAllText(path, JsonSerializer.Serialize(data));
+                }
+                catch (IOException)
+                {
+                }
+            }
+            return removed;
+        }
     }
 
     /// <summary>端末の中の聴取ログを全部消す（設定の「統計を全消去」）。</summary>

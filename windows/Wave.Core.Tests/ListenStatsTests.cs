@@ -81,4 +81,33 @@ public class ListenStatsTests
         Assert.Equal("曲B", r.Entries[1].Title);
         Assert.Equal(DateTimeOffset.Parse("2025-03-01T10:00:00Z").ToUnixTimeMilliseconds(), r.Entries[0].PlayedAtMs);
     }
+
+    [Fact]
+    public void SpotifyExtendedHistoryKeepsLongEnoughNonPrivateRowsAndNoIp()
+    {
+        const string json = """
+            [
+              {"ts":"2024-05-01T10:00:00Z","platform":"iOS 17.0 (iPhone14,2)","ms_played":200000,"conn_country":"JP","ip_addr":"1.2.3.4","master_metadata_track_name":"曲A","master_metadata_album_artist_name":"X","master_metadata_album_album_name":"Al","spotify_track_uri":"spotify:track:1","incognito_mode":false},
+              {"ts":"2024-05-01T11:00:00Z","platform":"iOS","ms_played":10000,"master_metadata_track_name":"短い","master_metadata_album_artist_name":"X","spotify_track_uri":"spotify:track:2","incognito_mode":false},
+              {"ts":"2024-05-01T12:00:00Z","platform":"iOS","ms_played":200000,"master_metadata_track_name":"秘密","master_metadata_album_artist_name":"X","spotify_track_uri":"spotify:track:3","incognito_mode":true},
+              {"ts":"2024-05-01T13:00:00Z","platform":"iOS","ms_played":200000,"master_metadata_track_name":null,"master_metadata_album_artist_name":null,"episode_name":"ep","spotify_track_uri":null,"incognito_mode":false}
+            ]
+            """;
+        var r = SpotifyHistoryImport.Parse(json);
+        var e = Assert.Single(r.Entries);
+        Assert.Equal(3, r.Skipped);
+        Assert.Equal(("曲A", "X", "Al", "spotify:iOS", 200), (e.Title, e.Artist, e.Album, e.DeviceId, e.ListenedSeconds));
+        Assert.DoesNotContain("1.2.3.4", System.Text.Json.JsonSerializer.Serialize(r.Entries));
+    }
+
+    [Fact]
+    public void SpotifyAccountDataHistoryIsReadToo()
+    {
+        const string json = """[{"endTime":"2025-11-23 08:12","artistName":"Y","trackName":"曲B","msPlayed":180000},{"endTime":"2025-11-23 08:20","artistName":"Y","trackName":"飛ばした","msPlayed":3000}]""";
+        var r = SpotifyHistoryImport.Parse(json);
+        Assert.Single(r.Entries);
+        Assert.Equal(("spotify:export", ListenStats.SourceSpotifyImport), (r.Entries[0].DeviceId, r.Entries[0].Source));
+        Assert.True(SpotifyHistoryImport.IsHistoryFile("Spotify Account Data/StreamingHistory_music_0.json"));
+        Assert.False(SpotifyHistoryImport.IsHistoryFile("YourLibrary.json"));
+    }
 }
