@@ -715,6 +715,33 @@ pub fn build(
         parts.side_stack = Some(side_stack.clone());
         parts.video_layer = layer;
     }
+    // Claude が「いまの再生を置き換えて鳴らす」と言ったとき、鳴っていれば先に確かめる
+    {
+        let weak = Rc::downgrade(&app);
+        app.ai.set_confirm_replace(Rc::new(move |count, answer| {
+            let Some(app) = weak.upgrade() else { return answer(false) };
+            let dialog = adw::AlertDialog::builder()
+                .heading(lang::t("いまの再生を置き換えますか？", "Replace what's playing?"))
+                .body(if lang::ja() {
+                    format!("Claude が {count} 曲をキューにして、いま流れている曲から切り替えて再生しようとしています。")
+                } else {
+                    format!("Claude wants to switch to a new queue of {} and stop the current song.", lang::songs(count))
+                })
+                .default_response("cancel")
+                .close_response("cancel")
+                .build();
+            dialog.add_response("cancel", lang::t("やめる", "Cancel"));
+            dialog.add_response("replace", lang::t("置き換える", "Replace"));
+            dialog.set_response_appearance("replace", adw::ResponseAppearance::Suggested);
+            let answer = std::cell::RefCell::new(Some(answer));
+            dialog.connect_response(None, move |_, response| {
+                if let Some(answer) = answer.borrow_mut().take() {
+                    answer(response == "replace");
+                }
+            });
+            dialog.present(app.window().as_ref());
+        }));
+    }
     watch_video(&app);
     install_keys(&app, root.upcast_ref());
 

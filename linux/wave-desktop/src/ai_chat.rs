@@ -45,7 +45,12 @@ pub struct AiChat {
     created_at_ms: Cell<i64>,
     /// これまでの会話（~/.local/share/wave/ai_history.json。新しく話した順）。
     pub history: RefCell<Vec<Conversation>>,
+    /// 何かが鳴っているとき、置き換える前に本人へ確かめる画面（曲数と、答えを受ける関数を渡す。答えは true=置き換える）。
+    confirm_replace: RefCell<Option<ConfirmReplace>>,
 }
+
+/// 「いまの再生を置き換えますか」を出す画面の側の関数。
+pub type ConfirmReplace = Rc<dyn Fn(usize, Box<dyn FnOnce(bool)>)>;
 
 fn history_path() -> std::path::PathBuf {
     glib::user_data_dir().join("wave").join("ai_history.json")
@@ -73,11 +78,27 @@ impl Default for AiChat {
             conversation_id: RefCell::new(new_id()),
             created_at_ms: Cell::new(now_ms()),
             history: RefCell::new(history),
+            confirm_replace: RefCell::default(),
         }
     }
 }
 
 impl AiChat {
+    /// 「いまの再生を置き換えますか」を出す画面を渡す（無ければ、鳴っている間の play_songs は断る）。
+    pub fn set_confirm_replace(&self, confirm: ConfirmReplace) {
+        *self.confirm_replace.borrow_mut() = Some(confirm);
+    }
+
+    /// Claude が「いまの再生を置き換えて鳴らす」と言ったとき、実行前に本人へ確かめる。
+    async fn confirm_replace(&self, count: usize) -> bool {
+        let Some(confirm) = self.confirm_replace.borrow().clone() else { return false };
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        confirm(count, Box::new(move |ok| {
+            let _ = tx.send(ok);
+        }));
+        rx.await.unwrap_or(false)
+    }
+
     /// 今の会話を履歴に残す（自分の発言が無ければ残さない）。
     fn archive(&self) {
         let saved: Vec<SavedMessage> = self.messages.borrow().iter().map(saved_of).collect();
@@ -400,6 +421,10 @@ impl AiChat {
                     return unknown(missing);
                 }
                 let count = songs.len();
+                // いま曲が鳴っているときだけ、置き換える前に本人へ確かめる（断られたら何もしない。Windows・Mac・iPhone と同じ）
+                if app.playback.current().is_some() && app.playback.player().is_playing() && !self.confirm_replace(count).await {
+                    return (Err("the user declined replacing the current playback. nothing was done; offer show_songs or add_to_queue instead".into()), None);
+                }
                 app.playback.play_list(songs, 0);
                 (Ok(json!(format!("playing {count} songs"))), Some(AiMessage::Action(if lang::ja() { format!("{count} 曲を再生しました") } else { format!("Playing {}", lang::songs(count)) })))
             }
@@ -533,4 +558,31 @@ fn too_many_ids(name: &str, args: &Value) -> Option<String> {
     }
     let count = args.get("video_ids").and_then(Value::as_array).map_or(0, Vec::len);
     (count > MAX_WRITE_SONGS).then(|| format!("too many video_ids ({count}): max {MAX_WRITE_SONGS} per call. nothing was done; split into smaller calls"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn block_on<T>(f: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(f)
+    }
+
+    #[test]
+    fn replacing_what_is_playing_needs_the_users_yes() {
+        let chat = AiChat::default();
+        // 確かめる画面が無ければ断る
+        assert!(!block_on(chat.confirm_replace(3)));
+        let asked = Rc::new(Cell::new(0));
+        let seen = asked.clone();
+        chat.set_confirm_replace(Rc::new(move |count, answer| {
+            seen.set(count);
+            answer(true);
+        }));
+        assert!(block_on(chat.confirm_replace(3)));
+        assert_eq!(asked.get(), 3);
+        // 答えを返さずに閉じられたら（窓が消えたなど）断った扱い
+        chat.set_confirm_replace(Rc::new(|_, answer| drop(answer)));
+        assert!(!block_on(chat.confirm_replace(3)));
+    }
 }

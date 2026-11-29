@@ -73,6 +73,10 @@ fn kinds() -> [(&'static str, &'static str); 4] {
     [("playlist", lang::t("プレイリスト", "Playlists")), ("artist", lang::t("アーティスト", "Artists")), ("album", lang::t("アルバム", "Albums")), ("podcast", lang::t("ポッドキャスト", "Podcasts"))]
 }
 
+fn sources() -> [(&'static str, &'static str); 2] {
+    [("ytm", "YouTube Music"), ("rss", lang::t("RSS（ポッドキャスト）", "RSS (podcasts)"))]
+}
+
 fn sorts() -> [(&'static str, &'static str); 3] {
     [("recent", lang::t("最近", "Recents")), ("added", lang::t("最近追加した順", "Recently added")), ("alpha", lang::t("アルファベット順", "Alphabetical"))]
 }
@@ -115,7 +119,17 @@ pub fn sidebar(app: &Rc<App>) -> gtk::Widget {
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let header = gtk::Box::builder().spacing(8).margin_top(12).margin_bottom(4).margin_start(16).margin_end(8).build();
     header.append(&gtk::Image::from_icon_name("folder-music-symbolic"));
-    header.append(&gtk::Label::builder().label(lang::t("ライブラリ", "Library")).xalign(0.0).hexpand(true).css_classes(["heading"]).build());
+    header.append(&gtk::Label::builder().label(lang::t("ライブラリ", "Library")).xalign(0.0).css_classes(["heading"]).build());
+    // ソースのプルダウン（Spotify の「Your Library」と同じ置き場。YouTube Music / RSS）
+    let source_label = gtk::Label::builder().css_classes(["caption-heading"]).build();
+    let source_button = gtk::MenuButton::builder().child(&gtk::Box::builder().spacing(4).build()).tooltip_text(lang::t("ソース", "Source")).css_classes(["flat"]).hexpand(true).halign(gtk::Align::Start).build();
+    {
+        let inner = gtk::Box::builder().spacing(4).build();
+        inner.append(&source_label);
+        inner.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
+        source_button.set_child(Some(&inner));
+    }
+    header.append(&source_button);
     let logged_in = app.repo.client().is_logged_in();
     let create = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text(lang::t("プレイリストを作成", "Create playlist")).visible(logged_in).css_classes(["flat", "circular"]).build();
     header.append(&create);
@@ -223,6 +237,38 @@ pub fn sidebar(app: &Rc<App>) -> gtk::Widget {
         });
     }
     actions.add_action(&sort_action);
+    // ソース（選んだものは設定に残す。RSS は種類のチップを出さず、RSS で登録した番組だけを出す）
+    let source_menu = gtk::gio::Menu::new();
+    for (key, label) in sources() {
+        source_menu.append(Some(label), Some(&format!("library.source::{key}")));
+    }
+    source_button.set_menu_model(Some(&source_menu));
+    let show_source = {
+        let (view, source_label, chip_scroller) = (view.clone(), source_label.clone(), chip_scroller.clone());
+        move || {
+            let current = view.app.downloads.settings.borrow().library_source.clone();
+            source_label.set_label(sources().iter().find(|(k, _)| *k == current).map_or("YouTube Music", |(_, l)| *l));
+            chip_scroller.set_visible(current != "rss");
+        }
+    };
+    show_source();
+    let source_action = gtk::gio::SimpleAction::new_stateful("source", Some(gtk::glib::VariantTy::STRING), &app.downloads.settings.borrow().library_source.to_variant());
+    {
+        let (view, show_source, buttons) = (view.clone(), show_source.clone(), buttons.clone());
+        source_action.connect_activate(move |action, value| {
+            let Some(value) = value.and_then(|v| v.get::<String>()) else { return };
+            action.set_state(&value.to_variant());
+            view.app.downloads.update_settings(|s| s.library_source = value.clone());
+            // RSS は番組だけなので、種類の絞り込みは外す
+            *view.kind.borrow_mut() = None;
+            for (b, _) in buttons.iter() {
+                track::set_chip(b, false);
+            }
+            show_source();
+            view.render();
+        });
+    }
+    actions.add_action(&source_action);
     column.insert_action_group("library", Some(&actions));
 
     // リストとグリッド（押すと切り替わる先の絵）
@@ -303,7 +349,8 @@ fn downloaded_count(app: &App) -> usize {
 
 impl View {
     fn show_stack(&self) {
-        let name = if !self.app.repo.client().is_logged_in() {
+        let rss = self.app.downloads.settings.borrow().library_source == "rss";
+        let name = if !self.app.repo.client().is_logged_in() && !rss {
             "logged-out"
         } else if self.app.downloads.settings.borrow().library_grid {
             "grid"
@@ -362,23 +409,28 @@ impl View {
 
     fn entries(&self) -> Vec<Entry> {
         let data = self.data.borrow();
-        let kind = *self.kind.borrow();
+        let rss = self.app.downloads.settings.borrow().library_source == "rss";
+        let kind = if rss { None } else { *self.kind.borrow() };
         let wants = |k: &str| kind.is_none_or(|w| w == k);
         let mut entries: Vec<Entry> = Vec::new();
-        if wants("playlist") {
+        if rss {
+            // RSS は RSS で登録した番組だけ（種類の絞り込み・高く評価した曲・ダウンロードは出さない）
+            entries.extend(self.app.podcasts.library.state().subscriptions.iter().map(|s| podcast_entry(s.summary())));
+        }
+        if wants("playlist") && !rss {
             entries.extend(data.playlists.iter().cloned());
         }
-        if wants("artist") {
+        if wants("artist") && !rss {
             entries.extend(data.artists.iter().cloned());
         }
-        if wants("album") {
+        if wants("album") && !rss {
             entries.extend(data.albums.iter().cloned());
         }
-        // YouTube で保存した番組の後ろに、RSS で登録した番組を並べる（Mac の allPodcasts と同じ）
-        if wants("podcast") {
+        // YouTube Music は YouTube で保存した番組だけ（RSS の番組は RSS のソースで出す）
+        if wants("podcast") && !rss {
             let mut seen = std::collections::HashSet::new();
-            let feeds = self.app.podcasts.library.state().subscriptions.iter().map(|s| podcast_entry(s.summary())).collect::<Vec<_>>();
-            entries.extend(data.podcasts.iter().cloned().chain(feeds).filter(|e| seen.insert(e.key.clone())));
+            let shows = data.podcasts.iter().filter(|e| !matches!(&e.target, Target::Podcast(p) if wave_core::music::feed::is_feed_show(&p.browse_id)));
+            entries.extend(shows.cloned().filter(|e| seen.insert(e.key.clone())));
         }
         let query = normalize(&self.query.borrow());
         let matches = |title: &str| query.is_empty() || normalize(title).contains(&query);
@@ -394,14 +446,14 @@ impl View {
         }
         let mut head: Vec<Entry> = Vec::new();
         // ポッドキャストで絞ったときは「新しいエピソード」を先頭に
-        if kind == Some("podcast") && matches(lang::t("新しいエピソード", "New episodes")) {
+        if !rss && kind == Some("podcast") && matches(lang::t("新しいエピソード", "New episodes")) {
             head.push(fixed(lang::t("新しいエピソード", "New episodes"), lang::t("プレイリスト • 自動", "Playlist • Auto").into(), Target::NewEpisodes));
         }
         // 高く評価した曲はいつも先頭、ダウンロードはその次
-        if wants("playlist") && matches(lang::t("高く評価した曲", "Liked music")) {
+        if !rss && wants("playlist") && matches(lang::t("高く評価した曲", "Liked music")) {
             head.push(fixed(lang::t("高く評価した曲", "Liked music"), lang::t("プレイリスト • 自動", "Playlist • Auto").into(), Target::Liked));
         }
-        if wants("playlist") && matches(lang::t("ダウンロード", "Downloads")) {
+        if !rss && wants("playlist") && matches(lang::t("ダウンロード", "Downloads")) {
             head.push(fixed(lang::t("ダウンロード", "Downloads"), format!("{} • {}", lang::t("プレイリスト • 自動", "Playlist • Auto"), lang::songs(downloaded_count(&self.app))), Target::Downloads));
         }
         head.extend(entries);

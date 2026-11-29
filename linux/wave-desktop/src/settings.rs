@@ -25,6 +25,8 @@ pub struct Settings {
     pub search_history: Vec<SearchHistoryEntry>,
     /// マイライブラリの並べ方（"recent"・"added"・"alpha"。Windows と同じ）。
     pub library_sort: String,
+    /// マイライブラリのソース（"ytm"＝YouTube Music・"rss"＝RSS のポッドキャストだけ。Windows の LibrarySource と同じ）。
+    pub library_source: String,
     /// マイライブラリをグリッドで出す。
     pub library_grid: bool,
     /// プレイリストごとに選んだ並べ方（"Title:desc" の形。Mac と同じ）。
@@ -45,7 +47,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { smart_downloads: false, smart_download_count: DEFAULT_COUNT, smart_download_limit_gb: DEFAULT_LIMIT_GB, download_network: DownloadNetwork::Unmetered, relay_url: None, send_history: true, record_listens: true, release_notices: true, original_titles: false, search_history: Vec::new(), discord_presence: false, discord_client_id: None, library_sort: "recent".into(), library_grid: false, playlist_orders: Default::default(), right_pane_open: true, ui_language: String::new(), keep_playing_when_closed: false }
+        Self { smart_downloads: false, smart_download_count: DEFAULT_COUNT, smart_download_limit_gb: DEFAULT_LIMIT_GB, download_network: DownloadNetwork::Unmetered, relay_url: None, send_history: true, record_listens: true, release_notices: true, original_titles: false, search_history: Vec::new(), discord_presence: false, discord_client_id: None, library_sort: "recent".into(), library_source: "ytm".into(), library_grid: false, playlist_orders: Default::default(), right_pane_open: true, ui_language: String::new(), keep_playing_when_closed: false }
     }
 }
 
