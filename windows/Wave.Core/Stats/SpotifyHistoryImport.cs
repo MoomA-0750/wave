@@ -57,12 +57,30 @@ public static class SpotifyHistoryImport
         return new Result(entries, skipped);
     }
 
-    /// <summary>"iOS 17.0 (iPhone14,2)" のような長い名前を、OS の名前だけにする。</summary>
+    /// <summary>"iOS 17.0 (iPhone14,2)"・"OS X 10.15.7 [x86 8]"・"ios" のような名前を、OS の表示名にそろえる。</summary>
     private static string Short(string platform)
     {
         var p = platform.Trim();
+        var lower = p.ToLowerInvariant();
+        if (lower.StartsWith("os x", StringComparison.Ordinal) || lower.StartsWith("osx", StringComparison.Ordinal) || lower.StartsWith("macos", StringComparison.Ordinal) || lower.StartsWith("mac os", StringComparison.Ordinal)) return "macOS";
+        if (lower.StartsWith("ios", StringComparison.Ordinal)) return "iOS";
+        if (lower.StartsWith("windows", StringComparison.Ordinal)) return "Windows";
+        if (lower.StartsWith("android", StringComparison.Ordinal)) return "Android";
+        if (lower.StartsWith("linux", StringComparison.Ordinal)) return "Linux";
+        if (lower.StartsWith("cast", StringComparison.Ordinal)) return "Cast";
         var cut = p.IndexOfAny([' ', '(', '/']);
-        return cut > 0 ? p[..cut] : p;
+        var name = cut > 0 ? p[..cut] : p;
+        return name.Length > 0 ? char.ToUpperInvariant(name[0]) + name[1..] : name;
+    }
+
+    /// <summary>取り込み済みの端末名（"spotify:OS"・"spotify:ios" など）を今の呼び名にそろえる。そろえ直し不要なら同じ値を返す。</summary>
+    public static string NormalizeDevice(string deviceId)
+    {
+        if (!deviceId.StartsWith(DevicePrefix, StringComparison.Ordinal)) return deviceId;
+        var rest = deviceId[DevicePrefix.Length..];
+        if (rest == "export") return deviceId;
+        var name = rest == "OS" ? "macOS" : Short(rest);
+        return DevicePrefix + name;
     }
 
     private static bool TryTime(string? text, out DateTimeOffset at) =>

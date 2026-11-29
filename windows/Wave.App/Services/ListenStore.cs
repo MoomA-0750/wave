@@ -32,6 +32,20 @@ public sealed class ListenStore
             data = new();
         }
         if (data.DeviceId.Length == 0) data.DeviceId = Guid.NewGuid().ToString("N");
+        // 取り込み済みの Spotify の端末名のゆれ（OS / osx / ios など）をそろえる
+        var changed = false;
+        for (var i = 0; i < data.Entries.Count; i++)
+        {
+            var fixedId = SpotifyHistoryImport.NormalizeDevice(data.Entries[i].DeviceId);
+            if (fixedId == data.Entries[i].DeviceId) continue;
+            data.Entries[i] = data.Entries[i] with { DeviceId = fixedId };
+            changed = true;
+        }
+        if (changed)
+        {
+            try { File.WriteAllText(path, JsonSerializer.Serialize(data)); }
+            catch (IOException) { }
+        }
     }
 
     public string DeviceId => data.DeviceId;
