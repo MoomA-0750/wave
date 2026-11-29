@@ -236,7 +236,7 @@ struct RouteView: View {
         case .podcast(let podcast): PodcastView(summary: podcast)
         case .song(let song): SongView(song: song)
         case .mood(let mood): MoodView(mood: mood)
-        case .history: HistoryView()
+        case .history: StatsView()
         case .downloads: DownloadsView()
         case .settings: SettingsView()
         case .devices: DevicesView()

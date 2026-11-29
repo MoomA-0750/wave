@@ -103,48 +103,4 @@ struct MoodPageView: View {
         }
     }
 }
-
-/// 最近再生した曲（YouTube Music の再生履歴。「今日」「昨日」などで区切る）。
-struct HistoryPageView: View {
-    @State private var sections: [(title: String, rows: [TrackRow])] = []
-    @State private var loading = true
-    @State private var error: String?
-    @State private var selected: String?
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: Kasane.Space.s2) {
-                    Text(L.t("再生履歴", "History")).font(.system(size: 48, weight: .bold)) // apple-ui-allow: 見出し・歌詞の大きさ（Windows 版と揃える）
-                    if loading { ProgressView() }
-                    if let error { Text(error) }
-                }
-                .padding(EdgeInsets(top: Kasane.Space.s8, leading: Kasane.Space.s3, bottom: Kasane.Space.s4, trailing: Kasane.Space.s3))
-                ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
-                    Text(section.title).subtitleStyle().padding(EdgeInsets(top: Kasane.Space.s3, leading: Kasane.Space.s3, bottom: Kasane.Space.s1, trailing: Kasane.Space.s3))
-                    ForEach(section.rows) { row in
-                        TrackRowView(row: row, selected: selected == row.id, onPlay: { AppServices.player.playSong(row.song) }, onSelect: { selected = row.id })
-                    }
-                }
-            }
-            .padding(EdgeInsets(top: 0, leading: Kasane.Space.s3, bottom: Kasane.Space.s6, trailing: Kasane.Space.s3))
-        }
-        .task {
-            let result = (try? await AppServices.music.history()) ?? .failed(.network)
-            loading = false
-            guard let page = result.value else {
-                error = result.failure == .notLoggedIn ? L.t("再生履歴を見るにはログインしてください", "Sign in to see your listening history")
-                    : L.t("再生履歴を読み込めませんでした", "Couldn't load your listening history")
-                return
-            }
-            var n = 1
-            sections = page.sections.map { s in
-                (s.title ?? "", s.songs.map { song in
-                    defer { n += 1 }
-                    return TrackRow(number: n, song: song)
-                })
-            }
-        }
-    }
-}
 #endif

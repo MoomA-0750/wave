@@ -29,7 +29,7 @@ struct ContentPane: View {
         case .podcast(let podcast): PodcastPageView(summary: podcast)
         case .song(let song): SongPageView(song: song)
         case .mood(let mood): MoodPageView(mood: mood)
-        case .history: HistoryPageView()
+        case .history: StatsPageView()
         case .downloads: DownloadsPageView()
         case .settings: SettingsPageView()
         case .devices: DevicesPageView()

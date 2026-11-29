@@ -117,6 +117,8 @@ final class PlayerService {
     @ObservationIgnored private var listenedItemId: String?
     /// この端末の再生回数を数えた項目（1回の再生につき1回。ADR-0016）。
     @ObservationIgnored private var countedItemId: String?
+    /// 聴取ログ（統計）に記録済みの曲（聴いた時間の数え直しと同じ単位）。
+    @ObservationIgnored private var loggedItemId: String?
 
     /// キューの並び・中身が変わった（端末の連携が書き出す）。
     @ObservationIgnored var queueChanged: [() -> Void] = []
@@ -1663,7 +1665,10 @@ final class PlayerService {
             } else {
                 switch await resolve(song.videoId) {
                 case .failed:
-                    if token == loadToken { isLoading = false }
+                    if token == loadToken {
+                        isLoading = false
+                        abandonLoad()
+                    }
                     return
                 case .live:
                     // ライブの印の無い曲がライブ配信だった: 印を付けて HLS で流す
@@ -1933,6 +1938,7 @@ final class PlayerService {
             engine.seek(0)
             engine.play()
             statsSent = false
+            loggedItemId = nil
             listen.reset(listenedMs: 0, playing: true, nowMs: clockMs)
             cpn = PlaybackStats.newCpn()
             return
@@ -1965,6 +1971,7 @@ final class PlayerService {
         if !live && !external {
             guard AppServices.client.isLoggedIn else {
                 isLoading = false
+                if current?.videoId == song.videoId { abandonLoad() }
                 message = L.t("曲を再生するにはログインしてください（右上のアカウントから）", "Sign in to play songs (from the account button at the top right)")
                 return
             }
@@ -2009,6 +2016,7 @@ final class PlayerService {
         if consecutiveFailures >= PlayerService.maxConsecutiveFailures {
             message = L.t("続けて再生できなかったので、止めました", "Stopped after several songs failed to play")
             consecutiveFailures = 0
+            if current?.videoId == song.videoId { abandonLoad() }
             return
         }
         if external {
@@ -2020,7 +2028,16 @@ final class PlayerService {
         } else {
             message = L.t("再生できなかったので、次の曲に進みます", "Couldn't play this song, skipping to the next one")
         }
-        if index + 1 < queue.count { advance() }
+        if index + 1 < queue.count { advance() } else if current?.videoId == song.videoId { abandonLoad() }
+    }
+
+    /// この曲を鳴らせなかったとき、前の曲の音を持ったままにしない。残すと、表示は鳴らせなかった曲のまま、
+    /// シークバーが前の曲の位置で動き、再生ボタンで前の曲が鳴り出す。外しておけば、再生ボタンはこの曲を読み直す（Windows の AbandonLoad と同じ）。
+    private func abandonLoad() {
+        engine.clear()
+        isPlaying = false
+        position = 0
+        updateNowPlayingInfo()
     }
 
     /// やり直しで鳴り始めた曲を、止めていた状態に戻す。
@@ -2065,6 +2082,13 @@ final class PlayerService {
         {
             countedItemId = listenedItemId ?? "-"
             AppServices.downloads.recordPlay(song)
+        }
+        // 聴取ログ（統計。ADR-0018）。同じ聴いた時間で、曲ごとに 1 回、末尾へ 1 行足す（全体を書き直さない）
+        if isPlaying, let song = current, loggedItemId != (listenedItemId ?? "-"), AppServices.settings.recordListens,
+           listen.shouldSend(nowMs: clockMs, durationMs: lengthMs, alreadySent: false)
+        {
+            loggedItemId = listenedItemId ?? "-"
+            AppServices.listens.record(song: song, listenedSeconds: Int(listen.listenedMs(clockMs) / 1000), nowMs: Int64(Date().timeIntervalSince1970 * 1000))
         }
         if isPlaying, listen.shouldSend(nowMs: clockMs, durationMs: lengthMs, alreadySent: statsSent), let stream = currentStream,
             AppServices.settings.sendHistory, AppServices.client.isLoggedIn

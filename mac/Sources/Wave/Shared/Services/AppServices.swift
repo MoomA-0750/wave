@@ -16,6 +16,9 @@ enum AppServices {
     /// 曲の音を端末に残す（曲送り・戻しですぐ鳴らす）。
     nonisolated(unsafe) private(set) static var audioCache: AudioCache!
     private(set) static var stats: PlaybackStats!
+    /// この端末の聴取ログ（統計。ADR-0018）と、統計の行のアートワーク・再生できる曲の記憶。
+    private(set) static var listens: ListenLog!
+    private(set) static var listenArt: ListenArtworkCache!
     private(set) static var lyrics: LyricsService!
     /// 歌詞の一節から曲を探す（検索の「歌詞」）。歌詞は再生画面と同じところから取り、同じキャッシュを使う。
     private(set) static var lyricsSearch: LyricsSearch!
@@ -66,6 +69,8 @@ enum AppServices {
         music = MusicRepository(client: client, live: live)
         resolver = StreamResolver(client: client, cipher: PlayerCipherProvider(session: session, nowMs: { AppServices.clockMs() }), nowMs: { AppServices.clockMs() })
         stats = PlaybackStats(client: client)
+        listens = ListenLog(directory: AppPaths.data)
+        listenArt = ListenArtworkCache(fileURL: AppPaths.file("listen-art.json"))
         // 歌詞の YouTube Music の時刻付き（歌詞のタブの ID だけを送る）と LRCLIB（曲名・アーティスト名・アルバム名・長さだけを送る）へは、
         // 認証情報を持たない別の通信で送る（ADR-0003）
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
@@ -95,6 +100,7 @@ enum AppServices {
         releases = Releases()
         releases.start()
         downloads.start()
+        ListenHistorySync.loop()
         #if os(macOS)
             discord = DiscordStatus()
         #endif

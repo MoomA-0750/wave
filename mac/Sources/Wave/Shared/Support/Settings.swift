@@ -53,6 +53,10 @@ final class Settings: Codable {
     var smartDownloadLimitGb = 5
     /// 窓を×（赤丸）で閉じても、アプリを終了せず裏で曲を鳴らし続ける（Mac・Windows・Linux。既定はオフ）。
     var keepPlayingWhenClosed = false
+    /// この端末で聴いた記録を端末の中に残す（統計。既定はオン。ADR-0018）。
+    var recordListens = true
+    /// ライブラリの見出しのソース（ytm: YouTube Music・rss: RSS のポッドキャスト）。
+    var librarySource = "ytm"
 
     /// 「曲名を元の表記で」の説明（Android の settings_original_titles_summary と同じ）。
     static var originalTitlesDetail: String {
@@ -67,7 +71,7 @@ final class Settings: Codable {
     enum CodingKeys: String, CodingKey {
         case volume, shuffle, repeatMode, sendHistory, rightPaneOpen, releaseNotices, librarySort, libraryGrid, playlistOrders, language, originalTitles,
             searchHistory, relayV2Url, relayV2Host, aiUrl, aiToken, aiName, discordPresence, discordClientId, musicPip, liveActivity, miniPlayerCustom, lyricsInArtist, lyricsInArtwork,
-            pinnedTab, downloadNetwork, smartDownloads, smartDownloadCount, smartDownloadLimitGb, keepPlayingWhenClosed
+            pinnedTab, downloadNetwork, smartDownloads, smartDownloadCount, smartDownloadLimitGb, keepPlayingWhenClosed, recordListens, librarySource
     }
 
     // 項目が足りないファイル（前の版）も読めるよう、無い項目は既定のまま
@@ -103,6 +107,8 @@ final class Settings: Codable {
         smartDownloadCount = try c.decodeIfPresent(Int.self, forKey: .smartDownloadCount) ?? smartDownloadCount
         smartDownloadLimitGb = try c.decodeIfPresent(Int.self, forKey: .smartDownloadLimitGb) ?? smartDownloadLimitGb
         keepPlayingWhenClosed = try c.decodeIfPresent(Bool.self, forKey: .keepPlayingWhenClosed) ?? keepPlayingWhenClosed
+        recordListens = try c.decodeIfPresent(Bool.self, forKey: .recordListens) ?? recordListens
+        librarySource = try c.decodeIfPresent(String.self, forKey: .librarySource) ?? librarySource
     }
 
     static func load() -> Settings {

@@ -250,43 +250,4 @@ private struct LibraryViewGridCell: View {
         .contentShape(Rectangle())
     }
 }
-
-/// 再生履歴（Android の HistoryScreen と同じ: 日ごとの見出しの下に曲。押すとその曲を再生）。
-struct HistoryView: View {
-    @State private var sections: [(title: String, songs: [Song])] = []
-    @State private var loading = true
-    @State private var error: String?
-
-    var body: some View {
-        List {
-            if loading || error != nil {
-                LoadState(loading: loading, failure: error) { Task { await load() } }.listRowSeparator(.hidden)
-            }
-            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
-                Section(section.title) {
-                    ForEach(Array(section.songs.enumerated()), id: \.offset) { _, song in
-                        SongRow(song: song) { AppServices.player.playSong(song) }
-                    }
-                }
-            }
-        }
-        .listStyle(.plain)
-        .navigationTitle(L.t("再生履歴", "History"))
-        .refreshable { await load() }
-        .task { if sections.isEmpty { await load() } }
-    }
-
-    private func load() async {
-        error = nil
-        let result = (try? await AppServices.music.history()) ?? .failed(.network)
-        loading = false
-        guard let page = result.value else {
-            error = result.failure == .notLoggedIn ? L.t("再生履歴を見るにはログインしてください", "Sign in to see your listening history")
-                : L.t("再生履歴を読み込めませんでした", "Couldn't load your listening history")
-            return
-        }
-        sections = page.sections.map { ($0.title ?? "", $0.songs) }
-        if sections.allSatisfy({ $0.songs.isEmpty }) { error = L.t("再生履歴はまだありません", "No listening history yet") }
-    }
-}
 #endif

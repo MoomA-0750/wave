@@ -77,7 +77,7 @@ private struct AccountMenu: View {
         let account = AppServices.account!
         Menu {
             Section(account.name ?? L.t("アカウント", "Account")) {
-                Button(L.t("最近再生した曲", "Recently played"), systemImage: "clock.arrow.circlepath") { AppServices.nav.history() }
+                Button(L.t("統計・再生履歴", "Stats & history"), systemImage: "chart.bar") { AppServices.nav.history() }
                 if AppServices.connect.configured {
                     Button(L.t("端末の連携", "Devices"), systemImage: "hifispeaker.2") { AppServices.nav.devices() }
                 }

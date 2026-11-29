@@ -93,6 +93,18 @@ struct SongRow: View {
     var number: Int?
     var removeFromPlaylist: (() -> Void)?
     var onPlay: () -> Void
+    /// 統計の行: 副題の末尾に足す補足（回数・時刻）、メニューの末尾に足す項目、曲の通常のメニューを出すか（再生できない曲は出さない）。
+    var note: String?
+    var extraMenu: AnyView?
+    var showSongMenu = true
+
+    @ViewBuilder private var menuItems: some View {
+        if showSongMenu { SongMenuItems(song: song, removeFromPlaylist: removeFromPlaylist) }
+        if let extraMenu {
+            if showSongMenu { Divider() }
+            extraMenu
+        }
+    }
 
     var body: some View {
         let player = AppServices.player!
@@ -111,12 +123,12 @@ struct SongRow: View {
                         Image(systemName: "checkmark.circle.fill").font(.caption2).foregroundStyle(Color.accentColor)
                     }
                     DownloadedMark(videoId: song.videoId)
-                    Text(song.artistsText).subtle()
+                    Text(song.artistsText + (note.map { " • " + $0 } ?? "")).subtle()
                 }
             }
             Spacer(minLength: 0)
             Menu {
-                SongMenuItems(song: song, removeFromPlaylist: removeFromPlaylist)
+                menuItems
             } label: {
                 Image(systemName: "ellipsis").frame(width: 32, height: 44).contentShape(Rectangle())
             }
@@ -124,7 +136,7 @@ struct SongRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onPlay)
-        .contextMenu { SongMenuItems(song: song, removeFromPlaylist: removeFromPlaylist) }
+        .contextMenu { menuItems }
     }
 }
 

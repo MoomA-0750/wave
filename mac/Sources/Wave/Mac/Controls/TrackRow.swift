@@ -9,8 +9,20 @@ struct TrackRowView: View {
     var removeFromPlaylist: (() -> Void)?
     var onPlay: () -> Void
     var onSelect: () -> Void = {}
+    /// 統計の行: 副題の末尾に足す補足（回数・時刻）、メニューの末尾に足す項目、曲の通常のメニューを出すか（再生できない曲は出さない）。
+    var note: String?
+    var extraMenu: AnyView?
+    var showSongMenu = true
 
     @State private var hover = false
+
+    @ViewBuilder private var menuItems: some View {
+        if showSongMenu { SongMenuItems(song: row.song, removeFromPlaylist: removeFromPlaylist) }
+        if let extraMenu {
+            if showSongMenu { Divider() }
+            extraMenu
+        }
+    }
 
     var body: some View {
         let player = AppServices.player!
@@ -29,7 +41,7 @@ struct TrackRowView: View {
                 if row.showArtwork { Cover(url: Ui.small(row.song.thumbnailUrl), size: 40, radius: Kasane.Radius.sm) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.song.title).lineLimit(1).foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
-                    Text(row.song.artistsText).subtle()
+                    Text(row.song.artistsText + (note.map { " • " + $0 } ?? "")).subtle()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,7 +65,7 @@ struct TrackRowView: View {
             }
             .frame(width: 80, alignment: .trailing)
             Menu {
-                SongMenuItems(song: row.song, removeFromPlaylist: removeFromPlaylist)
+                menuItems
             } label: {
                 Image(systemName: "ellipsis")
             }
@@ -70,7 +82,7 @@ struct TrackRowView: View {
         .onHover { hover = $0 }
         .onTapGesture(count: 2, perform: onPlay)
         .simultaneousGesture(TapGesture().onEnded(onSelect))
-        .contextMenu { SongMenuItems(song: row.song, removeFromPlaylist: removeFromPlaylist) }
+        .contextMenu { menuItems }
     }
 }
 
