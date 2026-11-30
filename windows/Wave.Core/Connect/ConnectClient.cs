@@ -342,7 +342,7 @@ public sealed class ConnectClient
     public StatsSync? Stats => stats;
 
     /// <summary>聴取ログの保存をつなぐ。enabled が false の間は、中継へ頼まず・書かない。</summary>
-    public StatsSync AttachStats(IStatsStorage storage, Func<bool> enabled) =>
+    public StatsSync AttachStats(Wave.Core.Stats.IStatsStorage storage, Func<bool> enabled) =>
         stats = new StatsSync(signer, opener, send, () => chain, () => pendingStoreId is null ? storeId : null, epochMs, newId, storage, enabled);
 
     public void OnMessage(RelayV2 message)
