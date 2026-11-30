@@ -55,6 +55,8 @@ final class Settings: Codable {
     var keepPlayingWhenClosed = false
     /// この端末で聴いた記録を端末の中に残す（統計。既定はオン。ADR-0018）。
     var recordListens = true
+    /// 聴取ログを、連携のグループのほかの端末と中継で合わせる（ADR-0018。既定はオン。切ると中継へ送らず、受け取りもしない）。
+    var syncListens = true
     /// ライブラリの見出しのソース（ytm: YouTube Music・rss: RSS のポッドキャスト）。
     var librarySource = "ytm"
 
@@ -71,7 +73,7 @@ final class Settings: Codable {
     enum CodingKeys: String, CodingKey {
         case volume, shuffle, repeatMode, sendHistory, rightPaneOpen, releaseNotices, librarySort, libraryGrid, playlistOrders, language, originalTitles,
             searchHistory, relayV2Url, relayV2Host, aiUrl, aiToken, aiName, discordPresence, discordClientId, musicPip, liveActivity, miniPlayerCustom, lyricsInArtist, lyricsInArtwork,
-            pinnedTab, downloadNetwork, smartDownloads, smartDownloadCount, smartDownloadLimitGb, keepPlayingWhenClosed, recordListens, librarySource
+            pinnedTab, downloadNetwork, smartDownloads, smartDownloadCount, smartDownloadLimitGb, keepPlayingWhenClosed, recordListens, syncListens, librarySource
     }
 
     // 項目が足りないファイル（前の版）も読めるよう、無い項目は既定のまま
@@ -108,6 +110,7 @@ final class Settings: Codable {
         smartDownloadLimitGb = try c.decodeIfPresent(Int.self, forKey: .smartDownloadLimitGb) ?? smartDownloadLimitGb
         keepPlayingWhenClosed = try c.decodeIfPresent(Bool.self, forKey: .keepPlayingWhenClosed) ?? keepPlayingWhenClosed
         recordListens = try c.decodeIfPresent(Bool.self, forKey: .recordListens) ?? recordListens
+        syncListens = try c.decodeIfPresent(Bool.self, forKey: .syncListens) ?? syncListens
         librarySource = try c.decodeIfPresent(String.self, forKey: .librarySource) ?? librarySource
     }
 

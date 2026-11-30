@@ -46,6 +46,37 @@ public struct StoredState: Equatable, Sendable, ConnectCodable {
     }
 }
 
+/// 中継が預かる聴取ログの塊 1 つ（ADR-0018）。deviceId はその塊を書いた端末、month は `YYYY-MM`（長いときは `YYYY-MM.N`）。
+public struct StatsBlock: Equatable, Sendable, ConnectCodable {
+    public var deviceId: String
+    public var month: String
+    public var version: Int64
+    public var doc: SealedDoc
+    public var receivedAtServerMs: Int64
+
+    public init(deviceId: String, month: String, version: Int64, doc: SealedDoc, receivedAtServerMs: Int64) {
+        self.deviceId = deviceId
+        self.month = month
+        self.version = version
+        self.doc = doc
+        self.receivedAtServerMs = receivedAtServerMs
+    }
+
+    public func toJSON() -> JSON {
+        .obj([
+            "deviceId": .string(deviceId), "month": .string(month), "version": JSON(version), "doc": doc.toJSON(),
+            "receivedAtServerMs": JSON(receivedAtServerMs),
+        ])
+    }
+
+    public static func fromJSON(_ json: JSON) throws -> StatsBlock {
+        let r = try FieldReader(json)
+        return StatsBlock(
+            deviceId: try r.string("deviceId"), month: try r.string("month"), version: try r.long("version"), doc: try r.value("doc", SealedDoc.self),
+            receivedAtServerMs: try r.long("receivedAtServerMs"))
+    }
+}
+
 /// 中継 v2 のメッセージ（`/v2/connect`、`/v2/pair`。判別子は `op`）。Android 版の RelayV2 と同じ JSON。
 /// サーバーは SealedDoc の中身を読まない。
 public enum RelayV2: Equatable, Sendable {
@@ -80,6 +111,14 @@ public enum RelayV2: Equatable, Sendable {
     case libraryConflict(LibraryConflict)
     /// library_get の返事と、ほかの端末が書いたときの配信。まだ無ければ state は nil。
     case library(Library)
+
+    // 聴取ログ（ADR-0018）。stats_get を送った接続にだけ配られる
+    case statsGet(StatsGet)
+    case statsPut(StatsPut)
+    case statsOk(StatsOk)
+    case statsConflict(StatsConflict)
+    /// stats_get の返事（何通かに分け、最後が done=true。打ち切ったら最後の通が more=true）と、ほかの端末が書いたときの配信（1 塊・done=true）。
+    case stats(Stats)
 
     // --- 再生を始める・引き取る ---
     case claim(Claim)
@@ -387,6 +426,60 @@ public enum RelayV2: Equatable, Sendable {
         public init(state: LibraryState? = nil) { self.state = state }
     }
 
+    /// have は端末が持っている塊の版（キーは `端末ID/月`）。中継は版の違うものだけ返す。
+    public struct StatsGet: Equatable, Sendable {
+        public var have: [(String, Int64)]
+        public init(have: [(String, Int64)] = []) { self.have = have }
+
+        public static func == (a: StatsGet, b: StatsGet) -> Bool { a.have.elementsEqual(b.have, by: ==) }
+    }
+
+    public struct StatsPut: Equatable, Sendable {
+        public var requestId: String
+        public var month: String
+        public var expectVersion: Int64
+        public var doc: SealedDoc
+        public init(requestId: String, month: String, expectVersion: Int64, doc: SealedDoc) {
+            self.requestId = requestId
+            self.month = month
+            self.expectVersion = expectVersion
+            self.doc = doc
+        }
+    }
+
+    public struct StatsOk: Equatable, Sendable {
+        public var requestId: String
+        public var month: String
+        public var version: Int64
+        public init(requestId: String, month: String, version: Int64) {
+            self.requestId = requestId
+            self.month = month
+            self.version = version
+        }
+    }
+
+    public struct StatsConflict: Equatable, Sendable {
+        public var requestId: String
+        public var month: String
+        public var latest: StatsBlock?
+        public init(requestId: String, month: String, latest: StatsBlock? = nil) {
+            self.requestId = requestId
+            self.month = month
+            self.latest = latest
+        }
+    }
+
+    public struct Stats: Equatable, Sendable {
+        public var blocks: [StatsBlock]
+        public var done: Bool
+        public var more: Bool
+        public init(blocks: [StatsBlock] = [], done: Bool = true, more: Bool = false) {
+            self.blocks = blocks
+            self.done = done
+            self.more = more
+        }
+    }
+
     public struct ErrorReply: Equatable, Sendable {
         public var code: String
         public var requestId: String?
@@ -434,6 +527,13 @@ public enum RelayV2: Equatable, Sendable {
         case .libraryOk(let m): return with("library_ok", [("requestId", .string(m.requestId)), ("version", JSON(m.version))])
         case .libraryConflict(let m): return with("library_conflict", [("requestId", .string(m.requestId)), ("latest", JSON(m.latest))])
         case .library(let m): return with("library", [("state", JSON(m.state))])
+        case .statsGet(let m): return with("stats_get", [("have", .object(JSONObject(m.have.map { ($0.0, JSON($0.1)) })))])
+        case .statsPut(let m):
+            return with("stats_put", [("requestId", .string(m.requestId)), ("month", .string(m.month)), ("expectVersion", JSON(m.expectVersion)), ("doc", m.doc.toJSON())])
+        case .statsOk(let m): return with("stats_ok", [("requestId", .string(m.requestId)), ("month", .string(m.month)), ("version", JSON(m.version))])
+        case .statsConflict(let m):
+            return with("stats_conflict", [("requestId", .string(m.requestId)), ("month", .string(m.month)), ("latest", JSON(m.latest))])
+        case .stats(let m): return with("stats", [("blocks", JSON(items: m.blocks)), ("done", .bool(m.done)), ("more", .bool(m.more))])
         case .claim(let m): return with("claim", [("claimId", .string(m.claimId)), ("yieldDoc", m.yieldDoc.toJSON())])
         case .transfer(let m):
             return with("transfer", [("claimId", .string(m.claimId)), ("basedOnVersion", JSON(m.basedOnVersion)), ("yieldDoc", m.yieldDoc.toJSON())])
@@ -501,6 +601,19 @@ public enum RelayV2: Equatable, Sendable {
         case "library_conflict":
             return .libraryConflict(LibraryConflict(requestId: try r.string("requestId"), latest: try r.optValue("latest", LibraryState.self)))
         case "library": return .library(Library(state: try r.optValue("state", LibraryState.self)))
+        case "stats_get": return .statsGet(StatsGet(have: try r.longMap("have", default: [])))
+        case "stats_put":
+            return .statsPut(
+                StatsPut(
+                    requestId: try r.string("requestId"), month: try r.string("month"), expectVersion: try r.long("expectVersion"),
+                    doc: try r.value("doc", SealedDoc.self)))
+        case "stats_ok": return .statsOk(StatsOk(requestId: try r.string("requestId"), month: try r.string("month"), version: try r.long("version")))
+        case "stats_conflict":
+            return .statsConflict(
+                StatsConflict(requestId: try r.string("requestId"), month: try r.string("month"), latest: try r.optValue("latest", StatsBlock.self)))
+        case "stats":
+            return .stats(
+                Stats(blocks: try r.array("blocks", StatsBlock.self, default: []), done: try r.bool("done", default: true), more: try r.bool("more", default: false)))
         case "claim": return .claim(Claim(claimId: try r.string("claimId"), yieldDoc: try r.value("yieldDoc", SealedDoc.self)))
         case "transfer":
             return .transfer(

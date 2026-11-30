@@ -22,7 +22,7 @@ final class FakeRelay {
     }
 
     private let nowMs: () -> Int64
-    let storeId = B64.encode(WaveCrypto.randomBytes(16))
+    private(set) var storeId = B64.encode(WaveCrypto.randomBytes(16))
     private var records: [ChainRecord] = []
     private var chain: VerifiedChain?
     private var cursor: StoredDoc?
@@ -52,6 +52,39 @@ final class FakeRelay {
     /// 中継が持つ最新のライブラリ（試験で見る）。
     var libraryState: LibraryState? { library.map { LibraryState(version: $0.version, doc: $0.doc, storeId: storeId) } }
 
+    // MARK: 聴取ログ（ADR-0018）
+
+    /// 聴取ログの命令を知っている新しい中継か（false なら古い中継と同じく unsupported を返す）。
+    var supportsStats = true
+    private var statsStore: [String: StatsBlock] = [:]
+    /// stats_get を送った接続（聴取ログはこの接続にだけ配る）。
+    private var statsSubscribers: Set<String> = []
+    /// 次の stats_put のうち、この回数だけ rate_limited で断る。
+    var statsRateLimited = 0
+    /// stats_put を処理する前に呼ぶ（試験で、ほかの書き手が先に書いたことにする）。
+    var beforeStatsPut: ((String, RelayV2.StatsPut) -> Void)?
+    /// 1 回の stats_get の返事に入れる塊の数（分割の試験）。
+    var statsPerReply = Int.max
+
+    /// 中継が持つ塊（端末 ID/月 → 塊）。
+    var statsBlocks: [String: StatsBlock] { statsStore }
+
+    func statsVersion(_ deviceId: String, _ month: String) -> Int64 { statsStore["\(deviceId)/\(month)"]?.version ?? 0 }
+
+    /// 試験で、塊を直接置く（別の書き手が書いたことにする）。
+    func storeStatsBlock(device: String, month: String, version: Int64, doc: SealedDoc) {
+        statsStore["\(device)/\(month)"] = StatsBlock(deviceId: device, month: month, version: version, doc: doc, receivedAtServerMs: nowMs())
+    }
+
+    /// 中継の保存が作り直された（グループの鎖は残るが、状態・ライブラリ・聴取ログは空で、storeId が新しい）。
+    func resetStoreKeepingChain() {
+        storeId = B64.encode(WaveCrypto.randomBytes(16))
+        cursor = nil
+        queue = nil
+        library = nil
+        statsStore = [:]
+    }
+
     init(nowMs: @escaping () -> Int64) { self.nowMs = nowMs }
 
     private var onlineIds: [String] { connected.map(\.id) }
@@ -59,6 +92,7 @@ final class FakeRelay {
     func connect(_ deviceId: String, deliver: @escaping (RelayV2) throws -> Void) {
         connected.removeAll { $0.id == deviceId }
         librarySubscribers.remove(deviceId)
+        statsSubscribers.remove(deviceId)
         connected.append((deviceId, deliver))
         post(deviceId, .welcome(welcome(deviceId)))
         broadcast(.presence(.init(online: onlineIds)))
@@ -67,6 +101,7 @@ final class FakeRelay {
     func disconnect(_ deviceId: String) {
         connected.removeAll { $0.id == deviceId }
         librarySubscribers.remove(deviceId)
+        statsSubscribers.remove(deviceId)
         broadcastExpired(expirePending(deviceId))
         broadcast(.presence(.init(online: onlineIds)))
     }
@@ -197,9 +232,57 @@ final class FakeRelay {
             reply(.library(.init(state: libraryState)))
         case .libraryPut(let put) where supportsLibrary:
             onLibraryPut(sender, put)
+        case .statsGet(let get) where supportsStats:
+            guard chain?.members[sender] != nil else {
+                reply(.error(.init(code: "not_member")))
+                return
+            }
+            statsSubscribers.insert(sender)
+            let have = Dictionary(get.have, uniquingKeysWith: { $1 })
+            var due: [StatsBlock] = []
+            for key in statsStore.keys.sorted() {
+                if let block = statsStore[key], have[key] != block.version { due.append(block) }
+            }
+            let parts = stride(from: 0, to: due.count, by: statsPerReply).map { Array(due[$0..<min($0 + statsPerReply, due.count)]) }
+            if parts.isEmpty { reply(.stats(.init(blocks: [], done: true))) }
+            for (i, part) in parts.enumerated() { reply(.stats(.init(blocks: part, done: i == parts.count - 1))) }
+        case .statsPut(let put) where supportsStats:
+            onStatsPut(sender, put)
         default:
             reply(.error(.init(code: "unsupported")))
         }
+    }
+
+    /// 中継の HouseholdStore.putStats と同じ: グループのどの端末も、自分の塊だけ書ける。版の CAS。
+    private func onStatsPut(_ sender: String, _ put: RelayV2.StatsPut) {
+        func reply(_ m: RelayV2) { post(sender, m) }
+        beforeStatsPut?(sender, put)
+        guard let current = chain else { return reply(.error(.init(code: "no_household", requestId: put.requestId))) }
+        guard current.members[sender] != nil else { return reply(.error(.init(code: "not_member", requestId: put.requestId))) }
+        let header = put.doc.header
+        let monthOk = put.month.range(of: #"^\d{4}-(0[1-9]|1[0-2])(\.\d{1,2})?$"#, options: .regularExpression) != nil
+        let problem: String? =
+            if !monthOk { "bad_month" }
+            else if header.writerId != sender { "writer_mismatch" }
+            else if header.householdId != current.householdId { "household" }
+            else if header.kind != .stats { "kind" }
+            else if header.version != put.expectVersion + 1 { "version" }
+            else if header.headSeq > current.headSeq { "future_head" }
+            else if header.headSeq < current.headSeq { "stale_head" }
+            else { nil }
+        if let problem { return reply(.error(.init(code: problem, requestId: put.requestId))) }
+        if statsRateLimited > 0 {
+            statsRateLimited -= 1
+            return reply(.error(.init(code: "rate_limited", requestId: put.requestId)))
+        }
+        let key = "\(sender)/\(put.month)"
+        if (statsStore[key]?.version ?? 0) != put.expectVersion {
+            return reply(.statsConflict(.init(requestId: put.requestId, month: put.month, latest: statsStore[key])))
+        }
+        let block = StatsBlock(deviceId: sender, month: put.month, version: put.expectVersion + 1, doc: put.doc, receivedAtServerMs: nowMs())
+        statsStore[key] = block
+        reply(.statsOk(.init(requestId: put.requestId, month: put.month, version: block.version)))
+        for id in onlineIds where id != sender && statsSubscribers.contains(id) { post(id, .stats(.init(blocks: [block], done: true))) }
     }
 
     /// 中継の HouseholdStore.putLibrary と同じ: グループのどの端末も書ける。版の CAS。
@@ -368,7 +451,7 @@ final class FakeRelay {
 final class SimDevice: ConnectClientEffects {
     private let relay: () -> FakeRelay
     private let clock: () -> Int64
-    let keys = SoftwareDevice.generate()
+    let keys: SoftwareDevice
     private var playingValue = false
     private var positionAnchor: Int64 = 0
     private var anchorAt: Int64 = 0
@@ -384,7 +467,8 @@ final class SimDevice: ConnectClientEffects {
     private(set) var persisted = ClientPersisted()
     private(set) var client: ConnectClient!
 
-    init(_ name: String, relay: @escaping () -> FakeRelay, clock: @escaping () -> Int64, role: Role = .player) {
+    init(_ name: String, relay: @escaping () -> FakeRelay, clock: @escaping () -> Int64, role: Role = .player, keys: SoftwareDevice = SoftwareDevice.generate()) {
+        self.keys = keys
         self.name = name
         self.relay = relay
         self.clock = clock
@@ -419,6 +503,21 @@ final class SimDevice: ConnectClientEffects {
         return ConnectClient(
             signer: keys, opener: keys, role: role, send: { [relay] message in relay().fromClient(id, message) }, effects: self, nowMs: clock,
             epochMs: clock, newId: { UUID().uuidString.lowercased() }, initial: initial)
+    }
+
+    /// この端末の聴取ログ（enableStats で作る）。
+    private(set) var listens: ListenDb?
+    var syncListens = true
+    private(set) var statsDirectory: URL?
+
+    /// 聴取ログの同期を始める（接続の前に呼ぶ）。directory を渡せば、その保存を使う。
+    func enableStats(directory: URL? = nil) {
+        let dir = directory ?? FileManager.default.temporaryDirectory.appendingPathComponent("wave-sim-\(UUID().uuidString)")
+        statsDirectory = dir
+        let db = ListenDb(directory: dir)
+        listens = db
+        db.onChange = { [unowned self] in self.client.stats?.notifyChanged() }
+        client.enableStats(storage: db, enabled: { [unowned self] in self.syncListens })
     }
 
     func connect() { relay().connect(deviceId) { [unowned self] in try self.client.onMessage($0) } }

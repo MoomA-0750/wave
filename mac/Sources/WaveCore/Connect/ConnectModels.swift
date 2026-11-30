@@ -114,6 +114,8 @@ public enum DocKind: String, Sendable {
     case cursor, queue, command, profile
     /// ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。グループのどの端末も書ける。
     case library
+    /// 聴取ログの塊（ADR-0018）。グループのどの端末も、自分の塊だけ書ける。
+    case stats
 
     public var kotlinName: String {
         switch self {
@@ -122,6 +124,7 @@ public enum DocKind: String, Sendable {
         case .command: return "Command"
         case .profile: return "Profile"
         case .library: return "Library"
+        case .stats: return "Stats"
         }
     }
 }

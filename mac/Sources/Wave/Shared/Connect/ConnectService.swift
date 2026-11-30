@@ -81,7 +81,9 @@ final class ConnectService {
             unreadable = true
             return
         }
-        let worker = ConnectWorker(player: player, keys: device, relayUrl: relayUrl, relayHost: relayHost, tube: AppServices.client, music: AppServices.music)
+        let worker = ConnectWorker(
+            player: player, keys: device, relayUrl: relayUrl, relayHost: relayHost, tube: AppServices.client, music: AppServices.music,
+            listens: AppServices.listens, syncListens: AppServices.settings.syncListens)
         relay = worker.relay
         self.worker = worker
         worker.owner = self
@@ -309,6 +311,13 @@ final class ConnectService {
             let requested = try worker.client?.requestRemoteTransfer(deviceId)
             AppPaths.log("connect-v2 remote transfer requested=\(requested.map { String($0) } ?? "")")
         }
+    }
+
+    /// 設定の「聴取ログをほかの端末と同期」を切り替えた。入れたら、つながっていればすぐ中継の分を頼む。
+    func setSyncListens(_ on: Bool) {
+        guard let worker else { return }
+        worker.syncListens.set(on)
+        if on { worker.post { worker.client?.stats?.onConnected() } }
     }
 
     /// 手元のライブラリが変わった（RSS の登録・聴いたところ、ADR-0013）。中継のものと合わせ、違えば書く。
@@ -693,6 +702,9 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
     let keys: SoftwareDevice
     let tube: InnerTubeClient
     let music: MusicRepository
+    /// この端末の聴取ログ（中継の同期の保存先。ADR-0018）と、同期の入切（設定。どのスレッドからも読む）。
+    let listens: ListenLog
+    let syncListens: Locked<Bool>
     private(set) var relay: RelayConnection!
 
     /// 作業の列でだけ読み書きする。
@@ -732,8 +744,13 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
 
     private let statusObservers = Locked<[UUID: (RelayStatus) -> Void]>([:])
 
-    init(player: PlayerService, keys: SoftwareDevice, relayUrl: String, relayHost: String, tube: InnerTubeClient, music: MusicRepository) {
+    init(
+        player: PlayerService, keys: SoftwareDevice, relayUrl: String, relayHost: String, tube: InnerTubeClient, music: MusicRepository, listens: ListenLog,
+        syncListens: Bool
+    ) {
         self.player = player
+        self.listens = listens
+        self.syncListens = Locked(syncListens)
         self.keys = keys
         self.tube = tube
         self.music = music
@@ -876,6 +893,11 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
             signer: keys, opener: keys, role: .player, send: { [unowned self] in self.send($0) }, effects: self, nowMs: { [unowned self] in self.clockMs },
             epochMs: { Int64(Date().timeIntervalSince1970 * 1000) }, newId: { UUID().uuidString.lowercased() }, initial: initial)
         if let library { try? client?.library.publish(library) }
+        // 聴取ログの同期（ADR-0018）。記録が変わったら、作業の列でまとめ書きの時計を進める
+        client?.enableStats(
+            storage: listens, enabled: { [syncListens] in syncListens.current },
+            onRemote: { AppPaths.log("connect-v2 stats remote changed") })
+        listens.onChange = { [weak self] in self?.post { self?.client?.stats?.notifyChanged() } }
         loaded.set(true)
         seenGeneration = tube.generation
         refreshInfo()

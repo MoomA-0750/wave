@@ -1664,3 +1664,16 @@
 - 互換の試験: `interop_tests.rs` に、Kotlin の `kotlin.json` の `relay` に stats の命令があれば読んで書き直して同じ JSON になる試験と、`docs` に `stats` があれば開いて同じバイトに書き直せる検証を足した。無ければ飛ばす（別の担当が足した後に効く）
 - 未確認: 実際の中継（未入れ替え）への接続、GTK の設定画面の見た目、統計ページがほかの端末の塊の到着で更新されること（今は開き直すまで）
 
+
+## 2026-11-30 Mac/iPhone の聴取ログの SQLite 化と中継への同期（ADR-0018）
+
+- 設計は `docs/relay-sqlite-stats-design.md`（§2・§4・§7）。Windows の `StatsSync`・`ListenDb` と同じ流れ・同じ塊の形・同じ版/CAS/置き換えの決まりを Swift に移した。夜間の仮決定で、戻せる
+- 保存: システムの `SQLite3`（追加の依存は無い）。Windows と同じ表（`listens`・`remote_listens`・`sync_state`・`meta`）で、同期の窓口は `StatsStorage`（`ListenDb` が実装）。`ListenLog` は `ListenDb` の別名として残した（呼び出しと既存の試験をそのまま使うため）。`count` は自分が書いた記録の数（ほかの端末の分は含めない）、`all` は自分 ∪ ほかの端末（ID で重複を除く）
+- 旧 jsonl の移行は 1 トランザクション。完了印（`meta.ready`）は最後に入れ、その後に `.migrated` へ改名する。途中で落ちた DB は、印が無いので `listens` を空にして作り直す。jsonl が読めない（権限など）ときは印を付けずに次の起動へ回す。壊れた行は飛ばす（今までの読み込みと同じ）。端末 ID は `listens-device.txt` の値を `meta.device_id` へ引き継ぐ。件数の上限（30 万）は外した
+- 「手元で変わった」の合図は `ListenDb.onChange`（追加・取り込み・消去のあと、ロックの外で呼ぶ）。`ConnectWorker` が作業の列で `stats.notifyChanged()`（30 秒のデバウンス）にする。つなぐ先の `ConnectClient.tick` が `stats.tick` を呼ぶ。Linux と違い、記録する側から Connect へ合図するコールバックを許した（Swift の作業の列に post するだけなので依存は逆にならない）
+- ConnectClient へのつなぎ: `enableStats(storage:enabled:onRemote:)` を呼ぶと `StatsSync` ができる（呼ばなければ何もしない。LibrarySync と違い保存が要るため lazy にしなかった）。`error` は `requestId` が書き込み中のものと一致するときだけ `StatsSync` へ回す。welcome・storeId 受け入れ・グループへの加入で `onConnected`、一覧の更新で `onChainUpdated`
+- 設定 `syncListens`（既定は入）を Mac・iPhone の設定に足した。切ると `stats_get` も送らない。入れ直したときは `setSyncListens` が頼み直す
+- 全消去は自分の `listens` だけ消し、変わった月に印を付ける。`StatsSync` が、書いたことのある自分の塊（`sync_state`）を空の本文で書き直して版を進める（ほかの端末の塊は残す）
+- 試験: `FakeRelay` に `stats_*`（CAS・頻度の断り・購読者への配信・返事の分割・保存の作り直し）と、書き込みの前に別の書き手を差し込む口を足した。`SimDevice` は鍵を渡せて、聴取ログの保存を持てる
+- 戻し方: `listens.jsonl.migrated` の名前を戻し、`listens.db`（と `-wal`・`-shm`）を消せば前の版が読める
+- 未確認: 実際の中継（未入れ替え）への接続、設定の見た目、統計ページがほかの端末の塊の到着で更新されること（今は開き直すまで）、アプリ終了前の書き出し（未実装）。Mac での実機の確認は `swift build`・iPhone 向けコンパイル・WaveCore の試験（341 件）まで

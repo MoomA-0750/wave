@@ -6,6 +6,7 @@ import WaveCore
 struct SettingsPageView: View {
     @State private var sendHistory = AppServices.settings.sendHistory
     @State private var recordListens = AppServices.settings.recordListens
+    @State private var syncListens = AppServices.settings.syncListens
     @State private var releaseNotices = AppServices.settings.releaseNotices
     @State private var language = AppServices.settings.language
     @State private var originalTitles = AppServices.settings.originalTitles
@@ -79,6 +80,14 @@ struct SettingsPageView: View {
                         .onChange(of: recordListens) { _, v in
                             AppServices.settings.recordListens = v
                             AppServices.settings.save()
+                        }
+                    toggleRow(L.t("聴取ログをほかの端末と同期", "Sync the listening log with other devices"),
+                              L.t("連携のグループの端末の間で、聴いた記録を中継（暗号化）経由で合わせます。切ると送らず、受け取りもしません", "Keeps your listening log in step across the devices in your Connect group via the relay (encrypted). When off, nothing is sent or received"),
+                              isOn: $syncListens)
+                        .onChange(of: syncListens) { _, v in
+                            AppServices.settings.syncListens = v
+                            AppServices.settings.save()
+                            AppServices.connect?.setSyncListens(v)
                         }
                 }
                 card {

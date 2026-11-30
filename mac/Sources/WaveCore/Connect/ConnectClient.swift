@@ -469,9 +469,21 @@ public final class ConnectClient {
         storeId: { [unowned self] in self.pendingStoreId == nil ? self.storeId : nil }, epochMs: epochMs, newId: newId,
         onRemote: { [unowned self] in self.effects.libraryChanged($0) })
 
+    /// 聴取ログの同期（ADR-0018）。enableStats で保存を渡すと動く（渡さなければ何もしない）。手元の記録が変わったら stats?.notifyChanged を呼ぶ。
+    public private(set) var stats: StatsSync?
+
+    /// 聴取ログの同期を始める。enabled は設定の「聴取ログをほかの端末と同期」。
+    public func enableStats(storage: StatsStorage, enabled: @escaping () -> Bool, onRemote: @escaping () -> Void = {}) {
+        stats = StatsSync(
+            signer: signer, opener: opener, send: send, chain: { [unowned self] in self.chain },
+            storeId: { [unowned self] in self.pendingStoreId == nil ? self.storeId : nil }, epochMs: epochMs, newId: newId, storage: storage, enabled: enabled,
+            onRemote: onRemote)
+    }
+
     public func onMessage(_ message: RelayV2) throws {
         switch message {
         case .library, .libraryOk, .libraryConflict: try library.onMessage(message)
+        case .stats, .statsOk, .statsConflict: try stats?.onMessage(message)
         case .welcome(let welcome): try onWelcome(welcome)
         case .chain(let c): try onChain(c.records)
         // 自分の追記の返事（chain_ok）は、他の端末への chain_changed を受けないので、同じく取り直す（宛先を書き直すため）
@@ -494,6 +506,7 @@ public final class ConnectClient {
     public func onDisconnected() {
         resetConnection()
         library.onDisconnected()
+        stats?.onDisconnected()
         // 取り込む前に切れた引き取りは捨てる（つながり直した後に、古い状態から突然取り込まない）
         if let waiting = transfer, !waiting.adopting { failTransfer("disconnected") }
     }
@@ -594,6 +607,7 @@ public final class ConnectClient {
         for state in welcome.states { try onState(state) }
         try maybeResume()
         library.onConnected()
+        stats?.onConnected()
     }
 
     /// 本人が「この状態から始める」を押した（L-12）。床を捨てて新しい storeId を受け入れる。
@@ -615,6 +629,7 @@ public final class ConnectClient {
         _ = send(.stateGet)
         try flush()
         library.onConnected()
+        stats?.onConnected()
     }
 
     private func onChain(_ newRecords: [ChainRecord]) throws {
@@ -695,7 +710,13 @@ public final class ConnectClient {
             try maybeResume()
             try flush()
             // グループに入ったばかりなら、つながったときの library_get はグループの外として断られている。頼み直す
-            if joining { library.onConnected() } else { try library.onChainUpdated() }
+            if joining {
+                library.onConnected()
+                stats?.onConnected()
+            } else {
+                try library.onChainUpdated()
+                try stats?.onChainUpdated()
+            }
         case .fork:
             effects.event(.chainForked)
         case .rollback:
@@ -932,6 +953,11 @@ public final class ConnectClient {
     }
 
     private func onError(_ error: RelayV2.ErrorReply) throws {
+        // 聴取ログの書き込みへの断りは、聴取ログの同期が受ける
+        if let stats, stats.ownsRequest(error.requestId) {
+            try stats.onMessage(.error(error))
+            return
+        }
         var sent: Inflight?
         if let requestId = error.requestId, let removed = inflight.removeValue(forKey: requestId) { sent = removed }
         switch error.code {
@@ -1389,6 +1415,7 @@ public final class ConnectClient {
 
     /// 時間の経過。transfer で前の端末から返事が無ければ、最後の状態から取り込む。
     public func tick() throws {
+        try stats?.tick()
         if floorDirty && (lastPersistMs.map { nowMs() - $0 >= ConnectClient.floorPersistMs } ?? true) { persist() }
         // 引き受けたものを書けないまま10秒たったら、頼むのをやめる
         if let h = handOff, nowMs() - h.startedAtMs > ConnectClient.handOffWaitMs { handOff = nil }
