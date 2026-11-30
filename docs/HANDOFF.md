@@ -133,10 +133,11 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 
 ## 次のセッションが最初にやること（11-30 時点）
 
-1. 本人が push を許したら `git push origin ios-app`（25 件、未 push。許すまで push しない）
-2. 本人が各 OS の統計ページ・取り込み窓・ソース切替・play_songs の確認を触って出した不具合を直す（画面の実操作は Windows 以外ほぼ未確認）
-3. 残りの機能: 中継の SQLite 化と `stats_*` 同期（ADR-0018 の 2・3）、Windows の listens.json（約 30MB）を追記・SQLite 形式へ
-4. 新しい版を作ったら appshelf に載せる
+1. 本人が push を許したら `git push origin ios-app`（約 45 件、未 push。許すまで push しない）
+2. 中継の入れ替えを本人が決めたら実施（確認一覧。入れ替え後に Windows の同期を実中継で確かめる: wave.log と `listens.db` の `sync_state`）
+3. 他の OS（Mac/iPhone・Android・Linux）の StatsSync と聴取ログの保存形式。仕様は `docs/relay-sqlite-stats-design.md` と `Wave.Core/Connect/StatsSync.cs`。Swift の RelayV2 に stats を足し、互換データ（kotlin.json/csharp.json）にも足す
+4. 本人が各 OS の統計ページ・設定スイッチ・取り込み窓・ソース切替・play_songs を触って出した不具合を直す
+5. 新しい版を作ったら appshelf に載せる（Windows は 11-30 に載せ済み）
 
 ## 次にやること（Spotify から移す・AI 識別。再生画面の要望と並行）
 
