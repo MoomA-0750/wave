@@ -56,6 +56,8 @@ internal object PlayButtonPolicy {
         foreground: Boolean,
         /** 手元にキューがある（前に聴いていたキューを戻してある）。 */
         hasLocalQueue: Boolean = false,
+        /** 外へ出られる通信が無い（中継にもアカウントの確認にも届かない）。 */
+        offline: Boolean = false,
     ): Decision {
         // 曲を選ぶのは、いつでも新しい再生（L-3）。グループに入っていない・退いていない端末も、そのまま鳴らして claim する
         if (newSelection || !inHousehold) return Decision.Claim
@@ -65,6 +67,9 @@ internal object PlayButtonPolicy {
         // 裏（イヤホンのボタンなど）では、うっかりほかの端末の再生を止めないよう今までどおり確かめる
         if (foreground && (hasLocalQueue || !retreated)) return if (stateSettled && hasAccountTag) Decision.SyncAndClaim else Decision.Claim
         if (!retreated) return Decision.Claim
+        // 通信が無いと、ほかの端末を確かめることも止めることもできない。待っても決まらず止まったままになるので、手元で鳴らす
+        // （取った曲は通信なしで鳴る。ほかの端末が鳴っていれば、通信が戻ったときにグループが決める）
+        if (offline && (!stateSettled || !hasAccountTag)) return Decision.Claim
         // 古い状態で「鳴っていない」と決めない（再レビュー 高-A・中-B）
         if (!stateSettled || !hasAccountTag) return Decision.Wait
         if (!remotePlaying) return Decision.Claim

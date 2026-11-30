@@ -65,6 +65,8 @@ class ConnectV2Manager(
     private val labelsFile: File,
     /** 画面が前面にあるか（引き取った曲の再生を始めてよいか）。 */
     private val uiInForeground: () -> Boolean,
+    /** 外へ出られる通信が無いか（無ければ、再生ボタンで中継の状態を待たずに手元で鳴らす）。 */
+    private val isOffline: () -> Boolean = { false },
     /** 端末の表示名の既定の文言を引く（端末の言語に従う）。 */
     private val resources: android.content.res.Resources,
     /** この端末の聴取ログ（ADR-0018）。同期の保存と、変わったときの知らせに使う。 */
@@ -765,6 +767,7 @@ class ConnectV2Manager(
                             remotePlaying = engine.remotePlayingNow(),
                             foreground = foreground,
                             hasLocalQueue = hasLocalQueue,
+                            offline = isOffline(),
                         )
                     if (decision == PlayButtonPolicy.Decision.Wait) {
                         pauseOnMain()

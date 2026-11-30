@@ -16,7 +16,16 @@ class PlayButtonPolicyTest {
         remotePlaying: Boolean = true,
         foreground: Boolean = true,
         hasLocalQueue: Boolean = false,
-    ) = PlayButtonPolicy.onPlay(newSelection, retreated, inHousehold, stateSettled, hasAccountTag, remotePlaying, foreground, hasLocalQueue)
+        offline: Boolean = false,
+    ) = PlayButtonPolicy.onPlay(newSelection, retreated, inHousehold, stateSettled, hasAccountTag, remotePlaying, foreground, hasLocalQueue, offline)
+
+    @Test
+    fun offlinePlayButtonFromTheBackgroundClaimsInsteadOfWaitingForever() {
+        // 引き取られた後、通信が無いまま通知・イヤホンで再生を押すと、中継を待って止まったままになった（取った曲も鳴らなかった）
+        assertEquals(Decision.Wait, play(foreground = false, stateSettled = false))
+        assertEquals(Decision.Claim, play(foreground = false, stateSettled = false, offline = true))
+        assertEquals(Decision.Claim, play(foreground = false, hasAccountTag = false, offline = true))
+    }
 
     @Test
     fun playButtonInTheForegroundSyncsToTheLatestPlaybackWithoutWaiting() {

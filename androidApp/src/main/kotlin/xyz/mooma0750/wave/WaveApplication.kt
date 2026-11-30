@@ -494,6 +494,7 @@ class AppContainer(
                 storageFile = java.io.File(context.noBackupFilesDir, "connect-v2.bin"),
                 labelsFile = java.io.File(context.noBackupFilesDir, "connect-v2-labels.json"),
                 uiInForeground = { startedActivities > 0 },
+                isOffline = { !network.online },
                 resources = appContext.resources,
                 listens = listens,
                 settings = settings,
