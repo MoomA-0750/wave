@@ -13,6 +13,7 @@ struct SettingsPageView: View {
     @State private var aiConfigured = AppServices.ai.configured
     @State private var confirmLogout = false
     @State private var confirmDeleteDownloads = false
+    @State private var confirmEraseStats = false
     @State private var keepPlaying = AppServices.settings.keepPlayingWhenClosed
     @State private var discordOn = AppServices.settings.discordPresence
     @State private var discordId = AppServices.settings.discordClientId ?? ""
@@ -79,6 +80,23 @@ struct SettingsPageView: View {
                             AppServices.settings.recordListens = v
                             AppServices.settings.save()
                         }
+                }
+                card {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L.t("統計を全消去", "Erase all stats"))
+                            Text(L.t("この Mac に記録した聴取ログをすべて消します。元に戻せません", "Deletes the whole listening log recorded on this Mac. This can't be undone"))
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 40)
+                        Button(L.t("全消去…", "Erase…"), role: .destructive) { confirmEraseStats = true }
+                    }
+                }
+                .confirmationDialog(L.t("統計を全消去しますか？", "Erase all stats?"), isPresented: $confirmEraseStats) {
+                    Button(L.t("全消去", "Erase"), role: .destructive) { AppServices.listens.clear() }
+                    Button(L.t("キャンセル", "Cancel"), role: .cancel) {}
+                } message: {
+                    Text(L.t("この Mac の聴取ログをすべて消します。Spotify・YouTube Music から取り込んだ履歴も消えます。元に戻せません", "This deletes the whole listening log on this Mac, including history imported from Spotify or YouTube Music. This can't be undone"))
                 }
                 card {
                     toggleRow(L.t("新作の通知", "New release notifications"),
