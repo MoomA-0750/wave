@@ -148,6 +148,13 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 - 残り: ジャケットの端末保存（原因 C）、Mac/iPhone の NWPath 判定、Linux の再生ボタン（connect.rs）と「取っていない曲を飛ばす」。
 - appshelf に載せた（下の注意を参照。結果は shelf のログ）。push はしていない（夜間モード。朝の確認一覧）。
 
+### 11-30 夜（セッション 4d2eae19）: 実機の画面確認の試み（確認一覧の「実機で確かめる」項目）
+
+機械の区別: mac-computer の Mac＝家の常時接続の Mac（Reiyas-Air、バッテリー1%）。cramshell＝本人が持ち歩く MacBook（ここからは触れない）。cramgent＝cramshell の omarchy（ssh が通らない）。
+- Windows（to-fu、最新 598c596d を build・起動）: 開発命令 `stats` で統計ページが開き、期間チップ・タイル（3595 plays / 182 h / 2842 songs / 9/213 日）・上位の曲・最長連続の日付・取り込みボタンが描画されることを画面で確認。ただし to-fu は本人の画面で他のセッションも操作しており、mcp のクリックが画面に届かず（実カーソルが動かない）、期間チップ・行のメニュー・取り込み窓・設定スイッチの押す操作は確かめられなかった。`win.sh uia` は Wave.App の MainWindowHandle が 0 で「no window」になる
+- 家の Mac（Reiyas-Air）: `mac.sh run` で最新を組み起動できた。右上のアカウントのメニューは開くが、ポップアップが別窓で、押す前に閉じてしまい「Stats & history」を開けなかった（背景クリック・キー送りとも）。統計ページの実操作は未確認。DebugCommands に統計へ移る命令は無い（足すと確かめやすい）
+- 未着手: PinP の Mac・Linux GTK、窓を閉じても再生を続ける設定の Mac、iPhone（実機が要る）、cramshell が要るもの
+
 ## 次のセッションが最初にやること（11-30 時点）
 
 1. push は本人の決まりで止まる理由にしない（5a6dc1e5 まで 11-30 に push 済み。以降の commit は区切りで push してよい）
