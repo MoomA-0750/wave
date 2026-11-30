@@ -363,10 +363,25 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
         }
     }
 
-    /// <summary>計画のとおり書く（プレイリスト → 高く評価 → アルバム → アーティスト）。済んだものは session.Done に残る。</summary>
-    public async Task<TransferStop> WriteAsync(TransferSession session, CancellationToken cancel)
+    /// <summary>
+    /// セッションで選んでいる区分のとおりに書く（試験・内部用。画面は確認で承認した計画を渡す下の版を使う）。
+    /// </summary>
+    public Task<TransferStop> WriteAsync(TransferSession session, CancellationToken cancel)
     {
-        var plan = TransferPlan.Of(session);
+        // 書き始める前に区分を保存して固定する（書き始めたあとの「古い作業」の既定に変わらないように）
+        session.SetWriteOrigins(session.EffectiveOrigins());
+        return WriteAsync(session, TransferPlan.Of(session), cancel);
+    }
+
+    private void Log(TransferSession session, TransferPlan plan, string op, string id, WriteOutcome outcome) =>
+        session.WriteLog[op] = new WriteEntry(outcome, TransferOrigins.Name(plan.OriginOf(id)), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+    /// <summary>
+    /// 渡された計画（本人が確認で承認したもの）だけを書く（プレイリスト → 高く評価 → アルバム → アーティスト）。
+    /// 済んだものは session.Done（続きから）と session.WriteLog（結果の記録）に残る。計画の中でも、すでに済んだ操作は書かない。
+    /// </summary>
+    public async Task<TransferStop> WriteAsync(TransferSession session, TransferPlan plan, CancellationToken cancel)
+    {
         HashSet<string>? titles = null;
         var titlesUnknown = false;
         var sinceSave = 0;
@@ -384,6 +399,8 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
                 var p = plan.Playlists[n];
                 var entry = session.Playlists[p.Index];
                 var op = TransferSession.PlaylistOp(p.Index);
+                // このとき作って一緒に入れた曲（書いた曲として記録する）
+                HashSet<string> createdWith = [];
                 Report(new TransferProgress("playlist", n, plan.Playlists.Count, p.Name));
                 cancel.ThrowIfCancellationRequested();
                 if (entry.CreatedPlaylistId is null)
@@ -405,6 +422,7 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
                         continue;
                     }
                     entry.CreatedPlaylistId = created.Value;
+                    createdWith = p.VideoIds.Take(CreateChunk).ToHashSet();
                     titles.Add(title);
                     save(session);
                     await delay(WriteGap, cancel);
@@ -417,6 +435,7 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
                     session.Done[op] = WriteOutcome.Failed;
                     continue;
                 }
+                var presentBefore = present.ToHashSet();
                 var missing = p.VideoIds.Where(v => !present.Contains(v)).ToList();
                 for (var i = 0; i < missing.Count; i += AddChunk)
                 {
@@ -445,6 +464,16 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
                 }
                 entry.Missing = p.VideoIds.Count(v => !present.Contains(v));
                 session.Done[op] = entry.Missing == 0 ? WriteOutcome.Written : WriteOutcome.Failed;
+                foreach (var v in p.VideoIds)
+                {
+                    var songOp = TransferSession.PlaylistSongOp(p.Index, v);
+                    // 前の続きで書き済みの曲の記録は、そのまま残す
+                    if (session.WriteLog.TryGetValue(songOp, out var known) && known.Outcome != WriteOutcome.Failed) continue;
+                    var outcome = !present.Contains(v) ? WriteOutcome.Failed
+                        : createdWith.Contains(v) || !presentBefore.Contains(v) ? WriteOutcome.Written
+                        : WriteOutcome.Already;
+                    Log(session, plan, songOp, v, outcome);
+                }
                 save(session);
             }
 
@@ -461,11 +490,13 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
                     if (liked?.Contains(v) ?? await writer.IsLikedAsync(v, cancel) == true)
                     {
                         session.Done[TransferSession.LikeOp(v)] = WriteOutcome.Already;
+                        Log(session, plan, TransferSession.LikeOp(v), v, WriteOutcome.Already);
                         continue;
                     }
                     var r = await RetryAsync(() => writer.SetLikedAsync(v, cancel), cancel);
                     if (r.Failure == FailureKind.NotLoggedIn) return TransferStop.NotLoggedIn;
                     session.Done[TransferSession.LikeOp(v)] = r.IsOk ? WriteOutcome.Written : WriteOutcome.Failed;
+                    Log(session, plan, TransferSession.LikeOp(v), v, session.Done[TransferSession.LikeOp(v)]);
                     Saved();
                     await delay(WriteGap, cancel);
                 }
@@ -490,6 +521,7 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
                     outcome = r.IsOk ? WriteOutcome.Written : WriteOutcome.Failed;
                 }
                 session.Done[TransferSession.AlbumOp(a)] = outcome;
+                Log(session, plan, TransferSession.AlbumOp(a), a, outcome);
                 Saved();
                 await delay(WriteGap, cancel);
             }
@@ -513,6 +545,7 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
                     outcome = r.IsOk ? WriteOutcome.Written : WriteOutcome.Failed;
                 }
                 session.Done[TransferSession.ArtistOp(a)] = outcome;
+                Log(session, plan, TransferSession.ArtistOp(a), a, outcome);
                 Saved();
                 await delay(WriteGap, cancel);
             }
@@ -547,8 +580,30 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
             };
         }
         var created = s.Playlists.Where(p => p.CreatedPlaylistId is not null).ToList();
-        var songs = created.Sum(p => p.TrackKeys.Select(k => s.Item(k)?.Target).Where(t => t is not null).Distinct().Count() - p.Missing);
+        var logged = s.WriteLog.Count(e => e.Key.StartsWith("plsong:", StringComparison.Ordinal) && e.Value.Outcome != WriteOutcome.Failed);
+        // 書き込みの記録が無い古い作業は、選んだ曲の数から入らなかった数を引く
+        var songs = s.WriteLog.Keys.Any(k => k.StartsWith("plsong:", StringComparison.Ordinal)) ? logged
+            : created.Sum(p => p.TrackKeys.Select(k => s.Item(k)?.Target).Where(t => t is not null).Distinct().Count() - p.Missing);
         return new Summary(created.Count, songs, created.Sum(p => p.Missing),
             s.Done.Values.Count(o => o == WriteOutcome.Written), s.Done.Values.Count(o => o == WriteOutcome.Already), s.Done.Values.Count(o => o == WriteOutcome.Failed), byKind);
+    }
+
+    /// <summary>区分ごとの書き込み結果（種類ごとの 書いた・前からあった［重複でスキップ］・失敗）。区分は書いた時点の出どころ。</summary>
+    public static Dictionary<string, Dictionary<string, (int Written, int Already, int Failed)>> SummarizeByOrigin(TransferSession s)
+    {
+        var result = new Dictionary<string, Dictionary<string, (int, int, int)>>();
+        foreach (var (key, entry) in s.WriteLog)
+        {
+            var purpose = key[..key.IndexOf(':')] is "plsong" ? "playlist" : key[..key.IndexOf(':')];
+            if (!result.TryGetValue(entry.Origin, out var byPurpose)) result[entry.Origin] = byPurpose = [];
+            var (w, a, f) = byPurpose.GetValueOrDefault(purpose);
+            byPurpose[purpose] = entry.Outcome switch
+            {
+                WriteOutcome.Written => (w + 1, a, f),
+                WriteOutcome.Already => (w, a + 1, f),
+                _ => (w, a, f + 1),
+            };
+        }
+        return result;
     }
 }

@@ -7,7 +7,7 @@ using Wave.Core.Transfer;
 namespace Wave.Core.Tests;
 
 /// <summary>Spotify から移す: データのダウンロードの読み込み・Web API の応答・突き合わせ・書き込みの進み具合。</summary>
-public class SpotifyTransferTests
+public partial class SpotifyTransferTests
 {
     private static string SpotifyDir => Path.Combine(AppContext.BaseDirectory, "Fixtures", "spotify");
 
@@ -300,7 +300,7 @@ public class SpotifyTransferTests
         chara.Excluded = true;
         s.Items.Single(i => i.Title == "Shout Baby").SetCandidates([]);
 
-        var plan = TransferPlan.Of(s);
+        var plan = TransferPlan.Of(s, TransferOrigins.All);
         Assert.Equal(["v-mela"], plan.Playlists[0].VideoIds);
         Assert.Equal(["v-mela"], plan.Playlists[1].VideoIds);
         // 高く評価は古い順（一覧の逆）。外した曲・見つからない曲は入れない

@@ -11,6 +11,37 @@ public enum TransferStage { Loaded, Matching, Review, Writing, Finished }
 /// <summary>書き込みの1件の結果。Written は wave が書いたもの、Already は前から YouTube Music にあったもの（書いていない）。</summary>
 public enum WriteOutcome { Written, Already, Failed }
 
+/// <summary>突き合わせ結果の出どころ（書き込む区分）。強い順に Manual・Claude・Auto・Review・Imported。None は移す先が無い。</summary>
+public enum TransferOrigin { Manual, Claude, Auto, Review, Imported, None }
+
+public static class TransferOrigins
+{
+    /// <summary>新しい作業の既定で書く区分（要確認・インポートは既定で書かない）。</summary>
+    public static readonly IReadOnlySet<TransferOrigin> Default = new HashSet<TransferOrigin> { TransferOrigin.Auto, TransferOrigin.Claude, TransferOrigin.Manual };
+
+    /// <summary>書ける区分の全部（None は移す先が無いので含めない）。</summary>
+    public static readonly IReadOnlySet<TransferOrigin> All = new HashSet<TransferOrigin> { TransferOrigin.Auto, TransferOrigin.Claude, TransferOrigin.Manual, TransferOrigin.Review, TransferOrigin.Imported };
+
+    /// <summary>書き出し・記録に使う名前（小文字）。</summary>
+    public static string Name(TransferOrigin o) => o.ToString().ToLowerInvariant();
+
+    public static TransferOrigin? Parse(string? name) =>
+        Enum.TryParse<TransferOrigin>(name, true, out var o) && Enum.IsDefined(o) ? o : null;
+
+    /// <summary>1つの項目の出どころ（外したかどうかは見ない。外したものは別に Excluded）。</summary>
+    public static TransferOrigin Of(TransferItem item)
+    {
+        if (item.Chosen is null) return TransferOrigin.None;
+        if (item.Imported) return TransferOrigin.Imported;
+        if (item.Manual) return TransferOrigin.Manual;
+        if (item.AiPicked && item.Status == MatchStatus.Matched) return TransferOrigin.Claude;
+        return item.Status == MatchStatus.Matched ? TransferOrigin.Auto : item.Status == MatchStatus.Review ? TransferOrigin.Review : TransferOrigin.None;
+    }
+}
+
+/// <summary>書き込みの1件の記録（結果の記録。続きから行うための進み具合は Done）。Origin は書いた時点の出どころ。</summary>
+public sealed record WriteEntry(WriteOutcome Outcome, string Origin, long AtMs);
+
 /// <summary>突き合わせる1件（同じ曲がいくつものプレイリストにあっても1件にまとめ、検索は1回だけ）。</summary>
 public sealed class TransferItem
 {
@@ -35,6 +66,12 @@ public sealed class TransferItem
     public bool AiPicked { get; set; }
     /// <summary>Claude の選んだ理由・見つからないと考えた理由。</summary>
     public string? AiNote { get; set; }
+    /// <summary>候補を入れた・選んだ日時（Unix ミリ秒）。</summary>
+    public long? MatchedAtMs { get; set; }
+    /// <summary>ほかの出力からインポートした結果（wave が確かめていない。見直しで選び直すまで、既定では書かない）。</summary>
+    public bool Imported { get; set; }
+    /// <summary>インポート元の出どころ（auto・claude・manual…。記録のためだけ。Manual・AiPicked は立てない）。</summary>
+    public string? ImportedOrigin { get; set; }
 
     [JsonIgnore] public MatchCandidate? Chosen => ChosenId is null ? null : Candidates.FirstOrDefault(c => c.Id == ChosenId);
 
@@ -51,6 +88,8 @@ public sealed class TransferItem
     public void SetCandidates(List<MatchCandidate> candidates)
     {
         var keep = Manual ? Chosen : null;
+        Imported = false;
+        MatchedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         Status = TransferMatcher.StatusOf(candidates);
         Candidates = candidates;
         if (keep is not null && !Candidates.Any(c => c.Id == keep.Id)) Candidates.Insert(0, keep);
@@ -64,6 +103,8 @@ public sealed class TransferItem
         if (!Candidates.Any(c => c.Id == candidate.Id)) Candidates.Insert(0, candidate);
         ChosenId = candidate.Id;
         Excluded = false;
+        Imported = false;
+        MatchedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         Manual = true;
         AiPicked = false;
     }
@@ -106,6 +147,19 @@ public sealed class TransferSession
     public bool IncludeArtists { get; set; } = true;
     public List<ImportProblem> Problems { get; set; } = [];
     public Dictionary<string, WriteOutcome> Done { get; set; } = [];
+    /// <summary>書き込む出どころ（区分）。無い（古い作業）ときは、書き込みを始めていれば今までの動き（全部）、まだなら既定。</summary>
+    public List<string>? WriteOrigins { get; set; }
+    /// <summary>書き込みの結果の記録。鍵は like:・album:・artist:＋ID と plsong:＜プレイリスト番号＞:＜videoId＞。</summary>
+    public Dictionary<string, WriteEntry> WriteLog { get; set; } = [];
+
+    /// <summary>今、書き込む区分。</summary>
+    public IReadOnlySet<TransferOrigin> EffectiveOrigins()
+    {
+        if (WriteOrigins is not null) return WriteOrigins.Select(TransferOrigins.Parse).OfType<TransferOrigin>().ToHashSet();
+        return Stage is TransferStage.Writing or TransferStage.Finished || Done.Count > 0 ? TransferOrigins.All.Where(o => o != TransferOrigin.Imported).ToHashSet() : TransferOrigins.Default;
+    }
+
+    public void SetWriteOrigins(IEnumerable<TransferOrigin> origins) => WriteOrigins = origins.Where(o => o != TransferOrigin.None).Select(TransferOrigins.Name).Distinct().ToList();
 
     private Dictionary<string, TransferItem>? index;
 
@@ -176,6 +230,7 @@ public sealed class TransferSession
     public bool IsDone(string opKey) => Done.TryGetValue(opKey, out var o) && o != WriteOutcome.Failed;
 
     public static string PlaylistOp(int index) => "playlist:" + index;
+    public static string PlaylistSongOp(int index, string videoId) => "plsong:" + index + ":" + videoId;
     public static string LikeOp(string videoId) => "like:" + videoId;
     public static string AlbumOp(string browseId) => "album:" + browseId;
     public static string ArtistOp(string browseId) => "artist:" + browseId;
@@ -226,31 +281,66 @@ public sealed record TransferPlan(
     IReadOnlyList<PlannedPlaylist> Playlists,
     IReadOnlyList<string> Likes,
     IReadOnlyList<string> Albums,
-    IReadOnlyList<string> Artists)
+    IReadOnlyList<string> Artists,
+    IReadOnlyDictionary<string, TransferOrigin>? Origins = null)
 {
     public int PlaylistSongs => Playlists.Sum(p => p.VideoIds.Count);
     public bool IsEmpty => Playlists.Count == 0 && Likes.Count == 0 && Albums.Count == 0 && Artists.Count == 0;
 
+    /// <summary>その ID（曲・アルバム・アーティスト）の出どころ。同じ ID を指す項目が複数あるときは強い方。</summary>
+    public TransferOrigin OriginOf(string id) => Origins is not null && Origins.TryGetValue(id, out var o) ? o : TransferOrigin.None;
+
+    /// <summary>区分 × 種類（playlist・like・album・artist）の件数。プレイリストは曲の数（プレイリストごとに数える）。</summary>
+    public Dictionary<(TransferOrigin Origin, string Purpose), int> Breakdown()
+    {
+        var d = new Dictionary<(TransferOrigin, string), int>();
+        void Add(string purpose, string id) => d[(OriginOf(id), purpose)] = d.GetValueOrDefault((OriginOf(id), purpose)) + 1;
+        foreach (var p in Playlists)
+            foreach (var v in p.VideoIds) Add("playlist", v);
+        foreach (var v in Likes) Add("like", v);
+        foreach (var a in Albums) Add("album", a);
+        foreach (var a in Artists) Add("artist", a);
+        return d;
+    }
+
     /// <summary>
-    /// 選んだものから、まだ済んでいない書き込みを並べる。プレイリストの曲は同じ曲を1つにし、移す先の無い曲（外した・見つからない）は除く。
+    /// 選んだものから、まだ済んでいない書き込みを並べる（origins が null なら、セッションで選んでいる区分）。
+    /// 区分に入っていない項目・外した項目・移す先の無い項目は除く。プレイリストの曲は同じ曲を1つにする。
+    /// プレイリストは、計画の曲のうち書き込みの記録（WriteLog）に済みが無いものがあれば載せる（区分をあとから足すと、足した曲が書ける）。
     /// 高く評価する曲は古い順（Spotify の一覧は新しい順なので逆にする。YouTube Music の一覧で新しいものが上に来る）。
     /// </summary>
-    public static TransferPlan Of(TransferSession s)
+    public static TransferPlan Of(TransferSession s, IReadOnlySet<TransferOrigin>? origins = null)
     {
+        origins ??= s.EffectiveOrigins();
+        var originOf = new Dictionary<string, TransferOrigin>();
+        string? Target(string key)
+        {
+            if (s.Item(key) is not { } item || item.Target is not { } id) return null;
+            var o = TransferOrigins.Of(item);
+            if (!origins.Contains(o)) return null;
+            // 同じ ID を指す項目が複数あるときは、強い出どころ（列挙の小さい方）を採る
+            if (!originOf.TryGetValue(id, out var known) || o < known) originOf[id] = o;
+            return id;
+        }
         var playlists = new List<PlannedPlaylist>();
         if (s.IncludePlaylists)
         {
             for (var i = 0; i < s.Playlists.Count; i++)
             {
                 var p = s.Playlists[i];
-                if (!p.Include || !p.Readable || s.IsDone(TransferSession.PlaylistOp(i))) continue;
-                var ids = p.TrackKeys.Select(k => s.Item(k)?.Target).Where(id => id is not null).Select(id => id!).Distinct().ToList();
-                if (ids.Count > 0) playlists.Add(new PlannedPlaylist(i, p.Name, ids, p.CreatedPlaylistId));
+                if (!p.Include || !p.Readable) continue;
+                var ids = p.TrackKeys.Select(Target).Where(id => id is not null).Select(id => id!).Distinct().ToList();
+                if (ids.Count == 0) continue;
+                // 書き込みの記録が無い古い作業は、プレイリスト全体の済みの印（Done）で飛ばす
+                var logged = s.WriteLog.Keys.Any(k => k.StartsWith("plsong:" + i + ":", StringComparison.Ordinal));
+                if (!logged && s.IsDone(TransferSession.PlaylistOp(i))) continue;
+                if (logged && ids.All(v => s.WriteLog.TryGetValue(TransferSession.PlaylistSongOp(i, v), out var e) && e.Outcome != WriteOutcome.Failed)) continue;
+                playlists.Add(new PlannedPlaylist(i, p.Name, ids, p.CreatedPlaylistId));
             }
         }
         List<string> Targets(bool include, IEnumerable<string> keys, Func<string, string> op) => !include ? [] :
-            keys.Select(k => s.Item(k)?.Target).Where(id => id is not null).Select(id => id!).Distinct().Where(id => !s.IsDone(op(id))).ToList();
+            keys.Select(Target).Where(id => id is not null).Select(id => id!).Distinct().Where(id => !s.IsDone(op(id))).ToList();
         var likes = Targets(s.IncludeLiked, Enumerable.Reverse(s.LikedKeys), TransferSession.LikeOp);
-        return new TransferPlan(playlists, likes, Targets(s.IncludeAlbums, s.AlbumKeys, TransferSession.AlbumOp), Targets(s.IncludeArtists, s.ArtistKeys, TransferSession.ArtistOp));
+        return new TransferPlan(playlists, likes, Targets(s.IncludeAlbums, s.AlbumKeys, TransferSession.AlbumOp), Targets(s.IncludeArtists, s.ArtistKeys, TransferSession.ArtistOp), originOf);
     }
 }
