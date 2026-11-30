@@ -334,7 +334,13 @@ public sealed record TransferPlan(
                 // 書き込みの記録が無い古い作業は、プレイリスト全体の済みの印（Done）で飛ばす
                 var logged = s.WriteLog.Keys.Any(k => k.StartsWith("plsong:" + i + ":", StringComparison.Ordinal));
                 if (!logged && s.IsDone(TransferSession.PlaylistOp(i))) continue;
-                if (logged && ids.All(v => s.WriteLog.TryGetValue(TransferSession.PlaylistSongOp(i, v), out var e) && e.Outcome != WriteOutcome.Failed)) continue;
+                if (logged)
+                {
+                    // 書き済みの曲は計画に載せない（件数・要約に数えない）
+                    var index = i;
+                    ids = ids.Where(v => !(s.WriteLog.TryGetValue(TransferSession.PlaylistSongOp(index, v), out var e) && e.Outcome != WriteOutcome.Failed)).ToList();
+                    if (ids.Count == 0) continue;
+                }
                 playlists.Add(new PlannedPlaylist(i, p.Name, ids, p.CreatedPlaylistId));
             }
         }

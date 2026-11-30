@@ -71,7 +71,7 @@ public partial class SpotifyTransferTests
         // 要確認の区分を入れると、書き済みのプレイリストに足りない曲だけが載る
         s.SetWriteOrigins(TransferOrigins.All);
         var plan = TransferPlan.Of(s);
-        Assert.Equal(["v-auto", "v-review"], plan.Playlists.Single().VideoIds);
+        Assert.Equal(["v-review"], plan.Playlists.Single().VideoIds);
         Assert.Equal(["v-review"], plan.Likes);
         Assert.Equal(TransferStop.None, await Runner(w).WriteAsync(s, plan, default));
         Assert.Equal(["v-auto", "v-review"], w.Playlists["PL0"]);
@@ -176,12 +176,64 @@ public partial class SpotifyTransferTests
         var result = TransferExchange.Import(json, mine);
         Assert.Equal(1, result.Applied);
         Assert.Equal(1, result.Skipped);
-        Assert.Equal("v-auto", auto.ChosenId);
-        Assert.True(auto.Imported);
-        Assert.Equal("mine", review.ChosenId);
-        Assert.False(review.Imported);
+        var merged = result.Session!;
+        var mergedAuto = merged.Items.Single(i => i.Key == auto.Key);
+        var mergedReview = merged.Items.Single(i => i.Key == review.Key);
+        Assert.Equal("v-auto", mergedAuto.ChosenId);
+        Assert.True(mergedAuto.Imported);
+        Assert.Equal("mine", mergedReview.ChosenId);
+        Assert.False(mergedReview.Imported);
+        // 元の作業は書き換えない（保存・差し替えは呼び出し側が全部読めたときだけ）
+        Assert.Null(auto.ChosenId);
     }
 
+    [Fact]
+    public void ImportKeepsExcludedAndNeverChoosesACandidateForNotFound()
+    {
+        var s = TwoItemSession(out var auto, out var review);
+        auto.Excluded = true;
+        review.SetCandidates([Cand("other", 0.4)]);
+        review.ChosenId = null;
+        review.Status = MatchStatus.NotFound;
+        var imported = TransferExchange.Import(TransferExchange.Export(s, 0), null).Session!;
+        var a = imported.Items.Single(i => i.Key == auto.Key);
+        var r = imported.Items.Single(i => i.Key == review.Key);
+        Assert.True(a.Excluded);
+        Assert.Null(r.ChosenId);
+        Assert.Equal(MatchStatus.NotFound, r.Status);
+        Assert.Empty(TransferPlan.Of(imported, TransferOrigins.All).Likes);
+    }
+
+    [Fact]
+    public void ImportOfMalformedJsonReturnsAnErrorAndLeavesTheSessionAlone()
+    {
+        var s = TwoItemSession(out _, out _);
+        var good = JsonNode.Parse(TransferExchange.Export(s, 0))!;
+        good["items"]![0]!["source"]!["title"] = 1;
+        Assert.Equal("json", TransferExchange.Import(good.ToJsonString(), null).Error);
+        var dup = JsonNode.Parse(TransferExchange.Export(s, 0))!;
+        dup["items"]!.AsArray().Add(JsonNode.Parse(dup["items"]![0]!.ToJsonString()));
+        Assert.Equal(2, TransferExchange.Import(dup.ToJsonString(), null).Session!.Items.Count);
+    }
+
+    [Fact]
+    public async Task SongsAddedBeforeAStopAreNotRecordedAsAlreadyThereOnResume()
+    {
+        var s = TwoItemSession(out _, out _);
+        s.SetWriteOrigins(TransferOrigins.All);
+        var w = new FakeWriter();
+        using var cancel = new CancellationTokenSource();
+        // 作ったあと、足す前に止める
+        w.Cancel = cancel;
+        w.CancelAfterAdds = 0;
+        s.Playlists[0].CreatedPlaylistId = (await w.CreatePlaylistAsync("p", ["v-auto"], default)).Value;
+        await Runner(w).WriteAsync(s, cancel.Token);
+        w.Cancel = null;
+        await Runner(w).WriteAsync(s, default);
+        var by = TransferRunner.SummarizeByOrigin(s);
+        // v-review は足したのは 2 回目の実行。前からあった扱いにはならない
+        Assert.Equal(0, by["review"]["playlist"].Already);
+    }
     [Fact]
     public void ImportRejectsOtherFormatsAndNewerVersions()
     {

@@ -81,7 +81,8 @@ public static class TransferExchange
             if (i.Album is { Length: > 0 } album) src["album"] = album;
             if (i.DurationMs is { } d) src["durationMs"] = d;
             if (i.Isrc is { Length: > 0 } isrc) src["isrc"] = isrc;
-            var origin = i.Imported ? i.ImportedOrigin is { Length: > 0 } io ? io : "imported" : TransferOrigins.Name(TransferOrigins.Of(i));
+            // 読み込んだものは wave が確かめていないので imported と出し、元の出どころは importedOrigin に分ける
+            var origin = TransferOrigins.Name(TransferOrigins.Of(i));
             var node = new JsonObject
             {
                 ["key"] = i.Key,
@@ -100,6 +101,7 @@ public static class TransferExchange
                 node["evidence"] = evidence;
             }
             else if (i.AiNote is { Length: > 0 } note) node["evidence"] = new JsonObject { ["note"] = note };
+            if (i.Imported && i.ImportedOrigin is { Length: > 0 } importedOrigin) node["importedOrigin"] = importedOrigin;
             node["candidates"] = new JsonArray(i.Candidates.Select(c => (JsonNode?)CandidateJson(i, c)).ToArray());
             if (i.MatchedAtMs is { } m) node["matchedAt"] = Iso(m);
             node["writes"] = WritesOf(s, i);
@@ -130,6 +132,20 @@ public static class TransferExchange
     /// 既に突き合わせ済みの項目（一致・要確認・手で選んだ・外した）は上書きしない。足りない（Pending・見つからない）項目だけに入れる。
     /// </summary>
     public static ImportResult Import(string json, TransferSession? existing)
+    {
+        // 既存の作業は写しに足し、全部読めたときだけ使う（型の違うファイルで途中まで書き換えない）
+        var target = existing is null ? null : TransferSession.FromJson(existing.ToJson());
+        try
+        {
+            return ImportCore(json, target);
+        }
+        catch (Exception e) when (e is InvalidOperationException or FormatException or OverflowException or ArgumentException or JsonException)
+        {
+            return new ImportResult(null, 0, 0, 0, "json");
+        }
+    }
+
+    private static ImportResult ImportCore(string json, TransferSession? existing)
     {
         JsonNode? root;
         try
@@ -201,6 +217,11 @@ public static class TransferExchange
             }
             else
             {
+                if (byKey.ContainsKey(key))
+                {
+                    skipped++;
+                    continue;
+                }
                 item = new TransferItem
                 {
                     Key = key,
@@ -212,6 +233,7 @@ public static class TransferExchange
                     Isrc = src?["isrc"]?.GetValue<string>(),
                 };
                 session.Items.Add(item);
+                byKey[key] = item;
             }
             // 取り込めるのは、まだ突き合わせていない（Pending・見つからない）項目だけ
             var settled = item.Status is MatchStatus.Matched or MatchStatus.Review || item.Manual || item.Excluded;
@@ -229,8 +251,10 @@ public static class TransferExchange
             }
             item.Candidates = candidates;
             item.Status = Enum.TryParse<MatchStatus>(node["status"]?.GetValue<string>(), true, out var status) && Enum.IsDefined(status) && status != MatchStatus.Pending ? status : MatchStatus.Review;
-            item.ChosenId = CandidateOf(node["target"] as JsonObject)?.Id ?? candidates[0].Id;
-            item.Excluded = false;
+            // target が無い（見つからない・外した）ものは、候補があっても何も選ばない
+            item.ChosenId = CandidateOf(node["target"] as JsonObject)?.Id;
+            if (item.ChosenId is null) item.Status = MatchStatus.NotFound;
+            item.Excluded = existing is null && (node["excluded"]?.GetValue<bool>() ?? false);
             item.Manual = false;
             item.AiPicked = false;
             item.AiTried = node["aiTried"]?.GetValue<bool>() ?? false;

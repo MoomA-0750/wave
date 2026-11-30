@@ -373,6 +373,14 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
         return WriteAsync(session, TransferPlan.Of(session), cancel);
     }
 
+    /// <summary>プレイリストの曲の記録（書き済みの記録は上書きしない）。</summary>
+    private void LogSong(TransferSession session, TransferPlan plan, int playlist, string videoId, WriteOutcome outcome)
+    {
+        var op = TransferSession.PlaylistSongOp(playlist, videoId);
+        if (session.WriteLog.TryGetValue(op, out var known) && known.Outcome != WriteOutcome.Failed) return;
+        Log(session, plan, op, videoId, outcome);
+    }
+
     private void Log(TransferSession session, TransferPlan plan, string op, string id, WriteOutcome outcome) =>
         session.WriteLog[op] = new WriteEntry(outcome, TransferOrigins.Name(plan.OriginOf(id)), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
@@ -423,6 +431,8 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
                     }
                     entry.CreatedPlaylistId = created.Value;
                     createdWith = p.VideoIds.Take(CreateChunk).ToHashSet();
+                    // 作るとき一緒に入れた曲は、その場で書いた曲として記録する（途中で止まっても、続きで「前からあった」と誤らない）
+                    foreach (var v in createdWith) LogSong(session, plan, p.Index, v, WriteOutcome.Written);
                     titles.Add(title);
                     save(session);
                     await delay(WriteGap, cancel);
@@ -447,13 +457,14 @@ public sealed class TransferRunner(ITransferWriter writer, Action<TransferSessio
                         if (attempt >= Backoff.Length) break;
                         await delay(Backoff[attempt], cancel);
                     }
+                    if (added) foreach (var v in chunk) LogSong(session, plan, p.Index, v, WriteOutcome.Written);
                     // まとめて足せなければ（足せない曲が1つ混ざると全部が断られる）、1曲ずつ足す
                     if (!added && chunk.Count > 1)
                     {
                         foreach (var v in chunk)
                         {
                             await delay(WriteGap, cancel);
-                            await writer.AddToPlaylistAsync(id, [v], cancel);
+                            if (await writer.AddToPlaylistAsync(id, [v], cancel)) LogSong(session, plan, p.Index, v, WriteOutcome.Written);
                         }
                     }
                     await delay(WriteGap, cancel);

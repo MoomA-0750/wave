@@ -131,6 +131,8 @@ public static class TransferAi
         item.AiPicked = true;
         item.AiTried = true;
         item.AiNote = reason;
+        item.Imported = false;
+        item.MatchedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         return true;
     }
 

@@ -365,7 +365,8 @@ public sealed partial class TransferPage : Page
         var all = TransferPlan.Of(s, TransferOrigins.All);
         if (!all.IsEmpty && all.PlaylistSongs + all.Likes.Count + all.Albums.Count + all.Artists.Count > plan.PlaylistSongs + plan.Likes.Count + plan.Albums.Count + plan.Artists.Count)
             PlanText.Text += L.T("。要確認・読み込んだものなど、まだ書く区分に入っていないものがあります（書き込みの確認で選びます）", ". Some groups (to check, imported…) aren't selected yet (you choose them when confirming)");
-        WriteButton.IsEnabled = !plan.IsEmpty;
+        // 区分をあとから足せるよう、選んでいない区分に書けるものがあれば押せる（確認の画面で区分を選ぶ）
+        WriteButton.IsEnabled = !TransferPlan.Of(s, TransferOrigins.All).IsEmpty;
         var targets = Transfer.AiTargets().Count;
         AskClaudeButton.Content = L.T($"Claude で探す（{targets} 件）", $"Find with Claude ({targets})");
         AskClaudeButton.IsEnabled = targets > 0;
@@ -760,7 +761,7 @@ public sealed partial class TransferPage : Page
             if (!left.IsEmpty) Line(L.T($"書いていない区分: {OriginLabel(o)}（{KindBreakdown(left, o)}）。「見直しに戻る」から書き込みの確認で入れられます", $"Not written: {OriginLabel(o)} ({KindBreakdown(left, o)}). Choose Back to review, then include it when confirming"));
         }
         if (ResultLines.Children.Count == 0) Line(L.T("まだ何も書いていません", "Nothing has been written yet"));
-        ContinueButton.Visibility = Ui.Show(!remaining.IsEmpty);
+        ContinueButton.Visibility = Ui.Show(!TransferPlan.Of(s, TransferOrigins.All).IsEmpty);
     }
 
     private static string PurposeLabel(string purpose) => purpose switch
