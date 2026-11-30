@@ -1301,7 +1301,8 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
         waitCancel = nil
         let decision = PlayButtonPolicy.onPlay(
             newSelection: newSelection, retreated: engine.hasRetreated, inHousehold: engine.householdId != nil, stateSettled: engine.stateSettled,
-            hasAccountTag: accountTag() != nil, remotePlaying: engine.remotePlayingNow(), foreground: foreground, hasLocalQueue: hasLocalQueue)
+            hasAccountTag: accountTag() != nil, remotePlaying: engine.remotePlayingNow(), foreground: foreground, hasLocalQueue: hasLocalQueue,
+            offline: Downloads.offlineNow.withLock { $0 })
         if decision == .wait {
             toUi { [player] in player.connectPause() }
             let cancel = CancelSource()

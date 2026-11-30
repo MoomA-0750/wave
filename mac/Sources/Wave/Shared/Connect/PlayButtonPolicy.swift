@@ -37,7 +37,7 @@ enum PlayButtonPolicy {
     ///   - hasLocalQueue: 手元にキューがある（前に聴いていたキューを戻してある）
     static func onPlay(
         newSelection: Bool, retreated: Bool, inHousehold: Bool, stateSettled: Bool, hasAccountTag: Bool, remotePlaying: Bool, foreground: Bool,
-        hasLocalQueue: Bool = false
+        hasLocalQueue: Bool = false, offline: Bool = false
     ) -> Decision {
         // 曲を選ぶのは、いつでも新しい再生（L-3）
         if newSelection || !inHousehold { return .claim }
@@ -45,6 +45,8 @@ enum PlayButtonPolicy {
         // （Android と同じ。止まっている間も合わせてある。ほかの端末は claim で止まる）。状態がそろう前は手元のまま鳴らす
         if foreground && (hasLocalQueue || !retreated) { return stateSettled && hasAccountTag ? .syncAndClaim : .claim }
         if !retreated { return .claim }
+        // 通信が無いと、ほかの端末を確かめることも止めることもできない。待っても決まらず止まったままになるので、手元で鳴らす
+        if offline && (!stateSettled || !hasAccountTag) { return .claim }
         // 古い状態で「鳴っていない」と決めない
         if !stateSettled || !hasAccountTag { return .wait }
         if !remotePlaying { return .claim }

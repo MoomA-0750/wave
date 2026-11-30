@@ -36,7 +36,7 @@ public static class PlayButtonPolicy
     /// <param name="retreated">他の端末に引き取られた・止められた印がある</param>
     /// <param name="stateSettled">今の接続で中継の最新の状態をそろえた</param>
     /// <param name="hasLocalQueue">手元にキューがある（前に聴いていたキューを戻してある）</param>
-    public static Decision OnPlay(bool newSelection, bool retreated, bool inHousehold, bool stateSettled, bool hasAccountTag, bool remotePlaying, bool foreground, bool hasLocalQueue = false)
+    public static Decision OnPlay(bool newSelection, bool retreated, bool inHousehold, bool stateSettled, bool hasAccountTag, bool remotePlaying, bool foreground, bool hasLocalQueue = false, bool offline = false)
     {
         // 曲を選ぶのは、いつでも新しい再生（L-3）
         if (newSelection || !inHousehold) return Decision.Claim;
@@ -44,6 +44,8 @@ public static class PlayButtonPolicy
         // （Android と同じ。止まっている間も合わせてある。ほかの端末は claim で止まる）。状態がそろう前は手元のまま鳴らす
         if (foreground && (hasLocalQueue || !retreated)) return stateSettled && hasAccountTag ? Decision.SyncAndClaim : Decision.Claim;
         if (!retreated) return Decision.Claim;
+        // 通信が無いと、ほかの端末を確かめることも止めることもできない。待っても決まらず止まったままになるので、手元で鳴らす
+        if (offline && (!stateSettled || !hasAccountTag)) return Decision.Claim;
         // 古い状態で「鳴っていない」と決めない
         if (!stateSettled || !hasAccountTag) return Decision.Wait;
         if (!remotePlaying) return Decision.Claim;

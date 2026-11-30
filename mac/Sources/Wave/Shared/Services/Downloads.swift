@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import os
 import WaveCore
 
 /// ダウンロードとスマートダウンロード（ADR-0016）。何を取るかの目録（downloads.json）を持ち、取っていない曲を1つずつ取る。
@@ -25,6 +26,8 @@ final class Downloads {
     private(set) var activeProgress = 0.0
     private(set) var totalBytes: Int64 = 0
     /// つながっているか・従量制（高い・節約の通信）か。
+    /// どのスレッドからでも読める「通信できない」（再生ボタンの判断が使う）。
+    nonisolated static let offlineNow = OSAllocatedUnfairLock(initialState: false)
     private(set) var connected = true
     private(set) var metered = false
     /// スマートダウンロードを選び直している。
@@ -123,6 +126,7 @@ final class Downloads {
         let changed = self.connected != connected || self.metered != metered
         self.connected = connected
         self.metered = metered
+        Downloads.offlineNow.withLock { $0 = !connected }
         // 通信が変わったら、通信の失敗で待っている曲を待たずに取り直す（変わらない知らせは記録にも書かない）
         guard changed else { return }
         retryAt = [:]
@@ -281,7 +285,11 @@ final class Downloads {
         defer { refreshingSmart = false }
         let now = Downloads.nowMs
         let count = settings.smartDownloadCount
-        let history = (try? await AppServices.music.history())?.value?.sections.flatMap(\.songs) ?? []
+        // 読めなかったもの（通信の失敗）があるときは選び直さない（足りない材料で選ぶと、取った曲が入れ替わって消える）
+        var incomplete = false
+        let historyResult = (try? await AppServices.music.history())?.value
+        if historyResult == nil { incomplete = true }
+        let history = historyResult?.sections.flatMap(\.songs) ?? []
         let frequent = SmartDownloads.frequent(counts: counts, history: history)
         let (liked, _) = await AppServices.library.likedSongs()
         let known = Set(counts.entries.keys).union(history.map(\.videoId)).union(liked.map(\.videoId))
@@ -289,10 +297,14 @@ final class Downloads {
         for seed in frequent.prefix(SmartDownloads.seedCount) {
             if let page = (try? await AppServices.music.upNext(videoId: seed.videoId, playlistId: QueueRadio.playlistId(seed.videoId)))?.value {
                 radios.append(page.songs)
+            } else {
+                incomplete = true
             }
         }
         let discover = SmartDownloads.discover(radios: radios, known: known)
-        let shelves = (try? await AppServices.music.home())?.value?.shelves ?? []
+        let homeResult = (try? await AppServices.music.home())?.value
+        if homeResult == nil { incomplete = true }
+        let shelves = homeResult?.shelves ?? []
         var recommended = SmartDownloads.recommended(shelves: shelves)
         // 足りなければ、ホームの最初のミックスの曲で埋める
         if recommended.count < (count + 2) / 3, let mix = SmartDownloads.firstMix(shelves: shelves),
@@ -306,6 +318,11 @@ final class Downloads {
         }
         AppPaths.log("downloads smart frequent=\(frequent.count) discover=\(discover.count) recommended=\(recommended.count) picked=\(picked.count)")
         guard !picked.isEmpty, settings.smartDownloads else { return }
+        // 一部が読めなかった（通信が切れた）なら、前の選びを残す
+        if incomplete, !manifest.smart.isEmpty {
+            AppPaths.log("downloads smart skipped (some sources failed); keeping previous")
+            return
+        }
         manifest.setSmart(picked.map { (DownloadSong($0.song), $0.category) }, nowMs: now)
         // 選び直したら、取れなかった曲ももう一度試す
         blocked = []

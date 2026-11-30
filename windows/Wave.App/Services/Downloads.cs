@@ -154,7 +154,13 @@ public sealed partial class Downloads : ObservableObject
     /// <summary>丸ごと取っているものを読み直した曲の並びに合わせる（増えた曲を取り、外れた曲を消す。ほかの理由でも取っている曲は残す）。</summary>
     public void SyncCollection(string id, IReadOnlyList<Song> songs)
     {
-        if (Manifest.Collection(id) is null) return;
+        if (Manifest.Collection(id) is not { } current) return;
+        // 読めたのに空なら合わせない（一時的な空の応答で、取った曲を全部消さない）
+        if (songs.Count == 0 && current.Songs.Count > 0)
+        {
+            AppPaths.Log("downloads sync skipped (empty list)");
+            return;
+        }
         CollectionDiff? diff = null;
         Mutate(m =>
         {
@@ -313,11 +319,14 @@ public sealed partial class Downloads : ObservableObject
             lock (gate) local = counts.Entries.ToList();
             var frequent = SmartDownloads.Frequent(local, historySongs);
             var known = local.Select(c => c.Song.VideoId).Concat(historySongs.Select(s => s.VideoId)).Concat(liked.Select(s => s.VideoId)).ToHashSet();
+            // 読めなかったもの（通信の失敗）があるときは選び直さない（足りない材料で選ぶと、取った曲が入れ替わって消える）
+            var incomplete = !history.IsOk;
             var radios = new List<IReadOnlyList<Song>>();
             foreach (var seed in frequent.Take(SmartDownloads.MaxSeeds))
             {
                 var radio = await music.UpNextAsync(seed.VideoId, AutoRadio.PlaylistIdOf(seed.VideoId));
                 if (radio.IsOk) radios.Add(radio.Value!.Songs);
+                else incomplete = true;
             }
             var likely = SmartDownloads.Likely(radios, known);
             var home = await music.HomeAsync();
@@ -327,6 +336,12 @@ public sealed partial class Downloads : ObservableObject
             {
                 var mixPage = await music.PlaylistAsync(mix.PlaylistId);
                 if (mixPage.IsOk) recommended = recommended.Concat(mixPage.Value!.Songs).DistinctBy(s => s.VideoId).ToList();
+            }
+            if (!home.IsOk) incomplete = true;
+            if (incomplete && Manifest.Smart.Count > 0)
+            {
+                AppPaths.Log("smart refresh skipped (some sources failed); keeping previous");
+                return;
             }
             if (!history.IsOk && !home.IsOk)
             {

@@ -866,7 +866,7 @@ public sealed class ConnectService
             waitCancel?.Cancel();
             waitCancel = null;
             var effects = new Effects(this);
-            var decision = PlayButtonPolicy.OnPlay(newSelection, engine.HasRetreated, engine.HouseholdId is not null, engine.StateSettled, effects.AccountTag() is not null, engine.RemotePlayingNow(), foreground, hasLocalQueue);
+            var decision = PlayButtonPolicy.OnPlay(newSelection, engine.HasRetreated, engine.HouseholdId is not null, engine.StateSettled, effects.AccountTag() is not null, engine.RemotePlayingNow(), foreground, hasLocalQueue, offline: !NetworkState.IsConnected);
             if (decision == PlayButtonPolicy.Decision.Wait)
             {
                 ui.TryEnqueue(player.ConnectPause);
