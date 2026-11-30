@@ -284,4 +284,66 @@ class HouseholdStoreTest {
         }
         assertFailsWith<IllegalStateException> { store() }
     }
+
+    private fun statsPut(
+        s: HouseholdStore,
+        signer: RelayTestDevice,
+        chain: VerifiedChain,
+        month: String,
+        expect: Long,
+        payload: String = "x",
+    ) = s.putStats(signer.deviceId, RelayV2.StatsPut("r$expect", month, expect, DocSealer.seal(signer, chain, DocKind.Stats, expect + 1, null, now, payload.encodeToByteArray())))
+
+    @Test
+    fun statsBlocksAreWrittenOnlyByTheirOwnerWithCasAndSurviveRestart() {
+        val (s, chain) = household()
+        assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, a, chain, "2026-11", 0))
+        assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, b, chain, "2026-11", 0))
+        val second = assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, a, chain, "2026-11", 1))
+        assertEquals(2L, second.block.version)
+        // 同じ版でもう一度 → 最新を返す
+        assertEquals(2L, assertIs<HouseholdStore.StatsResult.Conflict>(statsPut(s, a, chain, "2026-11", 1)).latest?.version)
+        // 他人の塊には書けない（見出しの書き手が違う）
+        assertEquals(
+            HouseholdStore.StatsResult.Rejected("writer_mismatch"),
+            s.putStats(a.deviceId, RelayV2.StatsPut("x", "2026-11", 2, DocSealer.seal(b, chain, DocKind.Stats, 3, null, now, "x".encodeToByteArray()))),
+        )
+        // 月の形・種類・古い一覧
+        assertEquals(HouseholdStore.StatsResult.Rejected("bad_month"), statsPut(s, a, chain, "2026-13", 0))
+        assertEquals(HouseholdStore.StatsResult.Rejected("bad_month"), statsPut(s, a, chain, "../x", 0))
+        assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, a, chain, "2026-10.2", 0))
+        assertEquals(
+            HouseholdStore.StatsResult.Rejected("kind"),
+            s.putStats(a.deviceId, RelayV2.StatsPut("x", "2026-09", 0, DocSealer.seal(a, chain, DocKind.Library, 1, null, now, "x".encodeToByteArray()))),
+        )
+        val older = verified(s.chainFrom(0).take(2))
+        assertEquals(HouseholdStore.StatsResult.Rejected("stale_head"), statsPut(s, a, older, "2026-09", 0))
+        // 差分: 持っている版と同じものは返さない
+        assertEquals(3, s.statsSince(emptyMap()).size)
+        assertEquals(listOf("2026-10.2", "2026-11"), s.statsSince(mapOf("${a.deviceId}/2026-11" to 1L, "${b.deviceId}/2026-11" to 1L)).map { it.month }.sorted())
+        assertEquals(1, s.statsSince(mapOf("${a.deviceId}/2026-11" to 2L, "${a.deviceId}/2026-10.2" to 1L)).size)
+        s.close()
+        val restarted = store()
+        assertEquals(3, restarted.statsSince(emptyMap()).size)
+        assertEquals(2L, restarted.statsSince(emptyMap()).single { it.deviceId == a.deviceId && it.month == "2026-11" }.version)
+    }
+
+    @Test
+    fun statsLimitsAnswerWithoutExecuting() {
+        val s = HouseholdStore(File(dir, "limits.json"), listOf(a.publicKeyB64), nowMs = { now }, limits = HouseholdStore.StatsLimits(maxBlockChars = 6_000, maxGroupChars = 14_000, ratePerMinute = 3))
+        val genesis = MemberChain.genesis(a, a.keys)
+        s.createHousehold(a.deviceId, genesis)
+        val chain = verified(listOf(genesis))
+        assertEquals(HouseholdStore.StatsResult.Rejected("too_large"), statsPut(s, a, chain, "2026-01", 0, "y".repeat(10_000)))
+        assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, a, chain, "2026-01", 0, "y".repeat(3_000)))
+        assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, a, chain, "2026-02", 0, "y".repeat(3_000)))
+        // 合計（暗号文の文字数）の上限
+        assertEquals(HouseholdStore.StatsResult.Rejected("quota"), statsPut(s, a, chain, "2026-03", 0, "y".repeat(3_000)))
+        // 同じ塊の書き直しは古い分を引いて数える
+        assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, a, chain, "2026-01", 1, "y".repeat(3_000)))
+        // 1 分あたりの回数
+        assertEquals(HouseholdStore.StatsResult.Rejected("rate_limited"), statsPut(s, a, chain, "2026-02", 1))
+        now += 61_000
+        assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, a, chain, "2026-02", 1))
+    }
 }

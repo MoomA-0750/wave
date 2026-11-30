@@ -113,7 +113,7 @@ object DocSealer {
     ): Boolean =
         when (kind) {
             DocKind.Cursor, DocKind.Queue -> role == Role.Player
-            DocKind.Command, DocKind.Profile, DocKind.Library -> true
+            DocKind.Command, DocKind.Profile, DocKind.Library, DocKind.Stats -> true
         }
 
     private fun wrapInfo(

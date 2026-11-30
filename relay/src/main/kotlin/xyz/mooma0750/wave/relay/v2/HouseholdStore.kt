@@ -12,6 +12,7 @@ import xyz.mooma0750.wave.handoff.v2.RelayV2
 import xyz.mooma0750.wave.handoff.v2.Role
 import xyz.mooma0750.wave.handoff.v2.SealedDoc
 import xyz.mooma0750.wave.handoff.v2.StateKind
+import xyz.mooma0750.wave.handoff.v2.StatsBlock
 import xyz.mooma0750.wave.handoff.v2.docKind
 import xyz.mooma0750.wave.handoff.v2.StoredState
 import xyz.mooma0750.wave.handoff.v2.VerifiedChain
@@ -31,7 +32,20 @@ class HouseholdStore(
     private val file: File,
     bootstrapKeys: List<String>,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val limits: StatsLimits = StatsLimits(),
 ) {
+    /** 統計の塊の上限（ADR-0018 の入口の守り。環境変数で変えられる）。 */
+    data class StatsLimits(
+        /** 1 回の stats_put の暗号文の長さ（文字）。 */
+        val maxBlockChars: Int = 900_000,
+        /** 1 グループの統計の合計（文字）。 */
+        val maxGroupChars: Long = 256L * 1024 * 1024,
+        /** 端末ごとの 1 分あたりの書き込み回数。 */
+        val ratePerMinute: Int = 60,
+    )
+
+    private val statsWrites = HashMap<String, ArrayDeque<Long>>()
+
     private class Pending(
         val claimId: String,
         val owner: String,
@@ -273,6 +287,69 @@ class HouseholdStore(
         return LibraryResult.Ok(library()!!)
     }
 
+    sealed interface StatsResult {
+        data class Ok(
+            val block: StatsBlock,
+        ) : StatsResult
+
+        data class Conflict(
+            val latest: StatsBlock?,
+        ) : StatsResult
+
+        data class Rejected(
+            val code: String,
+        ) : StatsResult
+    }
+
+    /** 版が違う塊だけ（キーは `端末ID/月`）。まだ何も無ければ空。 */
+    @Synchronized
+    fun statsSince(have: Map<String, Long>): List<StatsBlock> {
+        val hid = householdId ?: return emptyList()
+        return db.statsVersions(hid)
+            .filter { (device, month, version) -> have["$device/$month"] != version }
+            .mapNotNull { (device, month, _) -> db.statsBlock(hid, device, month)?.toBlock() }
+    }
+
+    /** 自分の統計の塊を書く（ADR-0018）。グループのどの端末も、自分の塊にだけ書ける。版の CAS。 */
+    @Synchronized
+    fun putStats(
+        sender: String,
+        message: RelayV2.StatsPut,
+    ): StatsResult {
+        val current = chain ?: return StatsResult.Rejected("no_household")
+        if (current.members[sender] == null) return StatsResult.Rejected("not_member")
+        val hid = householdId ?: return StatsResult.Rejected("no_household")
+        val header = message.doc.header
+        val problem =
+            when {
+                !MONTH.matches(message.month) -> "bad_month"
+                header.writerId != sender -> "writer_mismatch"
+                header.householdId != current.householdId -> "household"
+                header.kind != DocKind.Stats -> "kind"
+                header.version != message.expectVersion + 1 -> "version"
+                header.headSeq > current.headSeq -> "future_head"
+                header.headSeq < current.headSeq -> "stale_head"
+                message.doc.recipients.size > MAX_RECIPIENTS -> "too_many_recipients"
+                message.doc.ciphertext.length > limits.maxBlockChars -> "too_large"
+                else -> null
+            }
+        if (problem != null) return StatsResult.Rejected(problem)
+        val now = nowMs()
+        val recent = statsWrites.getOrPut(sender) { ArrayDeque() }
+        while (recent.isNotEmpty() && recent.first() <= now - 60_000) recent.removeFirst()
+        if (recent.size >= limits.ratePerMinute) return StatsResult.Rejected("rate_limited")
+        val stored = db.statsBlock(hid, sender, message.month)
+        if ((stored?.version ?: 0L) != message.expectVersion) return StatsResult.Conflict(stored?.toBlock())
+        val size = message.doc.ciphertext.length.toLong()
+        if (db.statsBytes(hid, sender, message.month) + size > limits.maxGroupChars) return StatsResult.Rejected("quota")
+        val row = StatsRow(sender, message.month, message.expectVersion + 1, message.doc, now)
+        db.putStats(hid, row)
+        recent.addLast(now)
+        return StatsResult.Ok(row.toBlock())
+    }
+
+    private fun StatsRow.toBlock() = StatsBlock(deviceId, month, version, doc, receivedAtServerMs)
+
     sealed interface ClaimResult {
         data class Ok(
             val activeChanged: RelayV2.ActiveChanged,
@@ -447,5 +524,8 @@ class HouseholdStore(
 
         const val PENDING_MS = 10_000L
         const val MAX_RECIPIENTS = 32
+
+        /** `YYYY-MM`、塊が大きいときは `YYYY-MM.N`（N は 1〜99）。 */
+        private val MONTH = Regex("""\d{4}-(0[1-9]|1[0-2])(\.[1-9]\d?)?""")
     }
 }

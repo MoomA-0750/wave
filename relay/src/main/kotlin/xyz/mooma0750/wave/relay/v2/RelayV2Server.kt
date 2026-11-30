@@ -107,6 +107,9 @@ private class HubV2(
     /** library_get を送った接続（ライブラリはこの接続にだけ配る、ADR-0013）。order の中で触る。 */
     private val librarySubscribers = HashSet<DefaultWebSocketServerSession>()
 
+    /** stats_get を送った接続（統計の塊はこの接続にだけ配る、ADR-0018）。order の中で触る。 */
+    private val statsSubscribers = HashSet<DefaultWebSocketServerSession>()
+
     private fun presence() = broadcast(RelayV2.Presence(sessions.keys.toList()))
 
     private suspend fun <T> gate(
@@ -171,6 +174,7 @@ private class HubV2(
         } finally {
             synchronized(order) {
                 librarySubscribers.remove(session)
+                statsSubscribers.remove(session)
                 if (sessions.remove(deviceId, session)) {
                     pairings.entries.removeIf { it.value.owner === session }
                     router.broadcastExpired(store.expirePending(disconnected = deviceId), outlet(null))
@@ -204,12 +208,24 @@ private class HubV2(
             override fun removed(deviceId: String) {
                 sessions.remove(deviceId)?.let { removedSession ->
                     librarySubscribers.remove(removedSession)
+                    statsSubscribers.remove(removedSession)
                     closeLater(removedSession)
                 }
             }
 
             override fun subscribeLibrary() {
                 session?.let { librarySubscribers += it }
+            }
+
+            override fun subscribeStats() {
+                session?.let { statsSubscribers += it }
+            }
+
+            override fun broadcastStats(
+                message: RelayV2,
+                except: String?,
+            ) {
+                sessions.forEach { (id, target) -> if (id != except && target in statsSubscribers) send(target, message) }
             }
 
             override fun broadcastLibrary(

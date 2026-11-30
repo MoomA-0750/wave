@@ -27,6 +27,15 @@ internal class HouseholdRouter(
         /** この接続にライブラリを配るようにする（library_get を送った接続だけに配る、ADR-0013）。 */
         fun subscribeLibrary() {}
 
+        /** この接続に統計の塊を配るようにする（stats_get を送った接続だけ、ADR-0018）。 */
+        fun subscribeStats() {}
+
+        /** 統計の塊を、頼んだ接続にだけ配る。 */
+        fun broadcastStats(
+            message: RelayV2,
+            except: String? = null,
+        ) {}
+
         /** ライブラリを、頼んだ接続にだけ配る。 */
         fun broadcastLibrary(
             message: RelayV2,
@@ -94,6 +103,40 @@ internal class HouseholdRouter(
                     is HouseholdStore.LibraryResult.Conflict -> out.reply(RelayV2.LibraryConflict(message.requestId, result.latest))
                     is HouseholdStore.LibraryResult.Rejected -> out.reply(RelayV2.Error(result.code, message.requestId))
                 }
+            is RelayV2.StatsGet -> {
+                if (!store.isMember(deviceId)) {
+                    out.reply(RelayV2.Error("not_member"))
+                } else {
+                    out.subscribeStats()
+                    val blocks = store.statsSince(message.have)
+                    // 1 通が大きくなりすぎないよう、文字数で分ける（最後が done）
+                    val batches = ArrayList<List<xyz.mooma0750.wave.handoff.v2.StatsBlock>>()
+                    var batch = ArrayList<xyz.mooma0750.wave.handoff.v2.StatsBlock>()
+                    var chars = 0L
+                    for (block in blocks) {
+                        val size = block.doc.ciphertext.length.toLong()
+                        if (batch.isNotEmpty() && chars + size > STATS_BATCH_CHARS) {
+                            batches += batch
+                            batch = ArrayList()
+                            chars = 0
+                        }
+                        batch += block
+                        chars += size
+                    }
+                    batches += batch
+                    batches.forEachIndexed { i, b -> out.reply(RelayV2.Stats(b, done = i == batches.lastIndex)) }
+                }
+            }
+            is RelayV2.StatsPut ->
+                when (val result = store.putStats(deviceId, message)) {
+                    is HouseholdStore.StatsResult.Ok -> {
+                        out.reply(RelayV2.StatsOk(message.requestId, message.month, result.block.version))
+                        out.broadcastStats(RelayV2.Stats(listOf(result.block), done = true), except = deviceId)
+                        log("stats month=${message.month} version=${result.block.version} chars=${message.doc.ciphertext.length}")
+                    }
+                    is HouseholdStore.StatsResult.Conflict -> out.reply(RelayV2.StatsConflict(message.requestId, message.month, result.latest))
+                    is HouseholdStore.StatsResult.Rejected -> out.reply(RelayV2.Error(result.code, message.requestId))
+                }
             is RelayV2.Claim -> onClaim(store.claim(deviceId, message.claimId, message.yieldDoc), deviceId, message.claimId, message.yieldDoc, out, "claim")
             is RelayV2.Transfer ->
                 onClaim(store.transfer(deviceId, message.claimId, message.basedOnVersion, message.yieldDoc), deviceId, message.claimId, message.yieldDoc, out, "transfer")
@@ -157,5 +200,8 @@ internal class HouseholdRouter(
     private companion object {
         /** 命令の暗号文の上限（4KB の詰め物1ブロック + GCM のタグを base64url にした長さに余裕を持たせる）。 */
         const val MAX_CONTROL_CIPHERTEXT_CHARS = 16 * 1024
+
+        /** `stats` 1 通に詰める暗号文の合計（フレームの上限 MAX_FRAME_CHARS に収める）。 */
+        const val STATS_BATCH_CHARS = 900_000L
     }
 }

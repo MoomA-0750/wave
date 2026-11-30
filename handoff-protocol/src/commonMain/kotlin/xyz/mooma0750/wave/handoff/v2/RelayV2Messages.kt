@@ -43,6 +43,16 @@ data class LibraryState(
     val storeId: String,
 )
 
+/** 中継が預かる聴取ログの塊 1 つ（ADR-0018）。deviceId はその塊を書いた端末。month は `YYYY-MM`（長いときは `YYYY-MM.N`）。 */
+@Serializable
+data class StatsBlock(
+    val deviceId: String,
+    val month: String,
+    val version: Long,
+    val doc: SealedDoc,
+    val receivedAtServerMs: Long,
+)
+
 /**
  * 中継 v2 のメッセージ（`/v2/connect`、`/v2/pair`。判別子は `op`、`dev/active/phase6b-plan.md` のワイヤの表）。
  * サーバーは SealedDoc の中身を読まない。見出し（書き手・版・一覧の頭）と、送り手の接続の端末 ID だけで振り分ける。
@@ -198,6 +208,49 @@ sealed interface RelayV2 {
     @SerialName("library")
     data class Library(
         val state: LibraryState? = null,
+    ) : RelayV2
+
+    // --- 聴取ログ（ADR-0018）。stats_get を送った接続にだけ配る ---
+
+    /** have は端末が持っている塊の版（キーは `端末ID/月`）。中継は版の違うものだけ `stats` で返す。 */
+    @Serializable
+    @SerialName("stats_get")
+    data class StatsGet(
+        val have: Map<String, Long> = emptyMap(),
+    ) : RelayV2
+
+    /** 自分の塊を書く。中継は送り手の端末 ID の塊にだけ書く。版の CAS。 */
+    @Serializable
+    @SerialName("stats_put")
+    data class StatsPut(
+        val requestId: String,
+        val month: String,
+        val expectVersion: Long,
+        val doc: SealedDoc,
+    ) : RelayV2
+
+    @Serializable
+    @SerialName("stats_ok")
+    data class StatsOk(
+        val requestId: String,
+        val month: String,
+        val version: Long,
+    ) : RelayV2
+
+    @Serializable
+    @SerialName("stats_conflict")
+    data class StatsConflict(
+        val requestId: String,
+        val month: String,
+        val latest: StatsBlock? = null,
+    ) : RelayV2
+
+    /** stats_get の返事（何通かに分け、最後が done=true）と、ほかの端末が書いたときの配信（1 塊・done=true）。 */
+    @Serializable
+    @SerialName("stats")
+    data class Stats(
+        val blocks: List<StatsBlock> = emptyList(),
+        val done: Boolean = true,
     ) : RelayV2
 
     // --- 再生を始める・引き取る ---

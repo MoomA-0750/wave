@@ -14,6 +14,7 @@ import java.io.File
  * - WAVE_RELAY_HOST: 署名の対象に入れるホスト名（例 <tailnet のホスト>:<ポート>。端末の wave.relayV2Host と同じ値）
  * - WAVE_RELAY_DATA: グループ（鎖・最新の状態・storeId）を保存するファイル（Docker のボリューム）
  * - WAVE_RELAY_BOOTSTRAP_KEYS: グループを作れる端末の署名公開鍵（base64url の SPKI、カンマ区切り）
+ * - WAVE_RELAY_STATS_MAX_BLOCK / _MAX_GROUP / _RATE: 統計の塊の上限（1 回の暗号文の文字数・1 グループの合計の文字数・端末ごとの 1 分あたりの書き込み回数。ADR-0018）
  * - WAVE_RELAY_PORT: 待ち受けのポート（既定 8791）。tailscale serve からだけ届くよう 127.0.0.1 に置く
  *
  * 引数 `household-reset [グループ ID]`: グループ（鎖・状態・統計）を消す。storeId は残す（L-13。アプリからは消せない）。中継を止めてから打つ
@@ -30,7 +31,14 @@ fun main(args: Array<String>) {
     val bootstrap = System.getenv("WAVE_RELAY_BOOTSTRAP_KEYS").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
     val port = System.getenv("WAVE_RELAY_PORT")?.toIntOrNull() ?: 8791
     val bind = System.getenv("WAVE_RELAY_BIND") ?: "127.0.0.1"
-    val store = HouseholdStore(data, bootstrap)
+    val defaults = HouseholdStore.StatsLimits()
+    val limits =
+        HouseholdStore.StatsLimits(
+            System.getenv("WAVE_RELAY_STATS_MAX_BLOCK")?.toIntOrNull() ?: defaults.maxBlockChars,
+            System.getenv("WAVE_RELAY_STATS_MAX_GROUP")?.toLongOrNull() ?: defaults.maxGroupChars,
+            System.getenv("WAVE_RELAY_STATS_RATE")?.toIntOrNull() ?: defaults.ratePerMinute,
+        )
+    val store = HouseholdStore(data, bootstrap, limits = limits)
     println("relay-v2 starting members=${store.members().size}")
     embeddedServer(CIO, port = port, host = bind) { relayV2Module(RelayV2Config(host, store)) }.start(wait = true)
 }
