@@ -140,11 +140,28 @@ public sealed class StatsSync(
             case RelayV2.StatsConflict conflict:
                 if (conflict.RequestId != inflight || inflightKey is null) return;
                 var key = inflightKey;
+                var lostPlain = inflightPlain;
+                var lostHash = inflightHash;
                 Clear();
                 conflicts[key] = conflicts.GetValueOrDefault(key) + 1;
                 if (conflicts[key] > 3) blocked.Add(key);
-                else if (conflict.Latest is { } latest) Adopt(latest);
-                else versions[$"{me}/{key}"] = 0;
+                else if (conflict.Latest is { } latest)
+                {
+                    var known = versions.GetValueOrDefault($"{me}/{key}");
+                    Adopt(latest);
+                    // 中継の版が覚えていた版より古く取り込まれなかった: 中継の版に合わせ、書いていたものを積み直す
+                    if (latest.Version <= known && lostPlain is not null && lostHash is not null)
+                    {
+                        versions[$"{me}/{key}"] = latest.Version;
+                        queue[key] = (lostPlain, lostHash);
+                    }
+                }
+                else
+                {
+                    // 中継がその塊を失った: 版を 0 に戻し、書いていたものを積み直す（次の変更を待たない）
+                    versions[$"{me}/{key}"] = 0;
+                    if (lostPlain is not null && lostHash is not null) queue[key] = (lostPlain, lostHash);
+                }
                 Flush();
                 break;
             case RelayV2.Error error:

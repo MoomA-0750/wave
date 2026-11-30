@@ -182,7 +182,7 @@ final class InteropTests: XCTestCase {
         let names = ["a", "b", "pc"]
         let devices = try names.map(device)
         let docs = f["docs"].items
-        XCTAssertEqual(["queue", "cursor", "command", "profile", "library", "login_grant"], try docs.map { try str($0, "name") })
+        XCTAssertEqual(["queue", "cursor", "command", "profile", "library", "stats", "login_grant"], try docs.map { try str($0, "name") })
         for entry in docs {
             let doc = try decode(SealedDoc.self, entry["doc"])
             XCTAssertEqual(try str(entry, "hash"), DocSealer.hash(doc))
@@ -217,6 +217,12 @@ final class InteropTests: XCTestCase {
                 XCTAssertEqual(InteropTests.sampleLoginGrant(from: try device("a").deviceId, to: try device("b").deviceId), grant)
                 XCTAssertEqual([try device("b").deviceId], doc.recipients.map(\.deviceId))
                 XCTAssertEqual(plaintext, ConnectJSON.encode(CommandBody.loginGrant(grant)))
+            case "stats":
+                // 聴取ログの塊（ADR-0018）。読んで書き直すと同じ文字列
+                let stats = try XCTUnwrap(ConnectJSON.decode(StatsBody.self, from: plaintext))
+                XCTAssertEqual(InteropTests.sampleStats(), stats)
+                XCTAssertEqual(plaintext, ConnectJSON.encode(stats))
+                XCTAssertEqual(.stats, doc.header.kind)
             case "library":
                 // ライブラリ（ADR-0013）。読んで書き直すと同じ文字列（Kotlin の Map の並びのまま）
                 let library = try XCTUnwrap(ConnectJSON.decode(LibraryBody.self, from: plaintext))
@@ -396,6 +402,10 @@ final class InteropTests: XCTestCase {
             .library(.init(state: LibraryState(version: 1, doc: libraryDoc, storeId: "store-1"))),
         ]
 
+        let statsBody = InteropTests.sampleStats()
+        let statsDoc = try DocSealer.seal(
+            signer: a, chain: chain, kind: .stats, version: 1, prevHash: nil, issuedAtEpochMs: 1_700_000_000_008, plaintext: ConnectJSON.encodeToUTF8(statsBody))
+
         // ログインを渡す命令（ADR-0015）は宛先（b）にだけ包む
         let grant = CommandBody.loginGrant(InteropTests.sampleLoginGrant(from: a.deviceId, to: b.deviceId))
         let grantDoc = try DocSealer.seal(
@@ -420,6 +430,7 @@ final class InteropTests: XCTestCase {
                 docEntry("command", commandDoc, ConnectJSON.encode(command)),
                 docEntry("profile", profileDoc, ConnectJSON.encode(profile)),
                 docEntry("library", libraryDoc, ConnectJSON.encode(libraryBody)),
+                docEntry("stats", statsDoc, ConnectJSON.encode(statsBody)),
                 docEntry("login_grant", grantDoc, ConnectJSON.encode(grant), openers: ["b"]),
             ]),
             "handoff": .obj(["handoffId": .string(InteropTests.handoffId), "text": .string(snapshotText)]),
@@ -441,6 +452,14 @@ final class InteropTests: XCTestCase {
     }
 
     /// Kotlin の CSharpInteropTest の sampleLibrary と同じもの（並びも同じ: 読んだ JSON から作る）。
+    /// Kotlin の sampleStats・C# の SampleStats と同じもの（値は合成）。
+    static func sampleStats() -> StatsBody {
+        StatsBody(month: "2026-01", entries: [
+            ListenEntry(id: "dev1:1767225600000:abc", deviceId: "dev1", videoId: "abc", title: "曲 \"A\" 🎵", artist: "歌手", album: "アルバム", durationSeconds: 215, playedAtMs: 1_767_225_600_000, listenedSeconds: 120, source: "youtube_music"),
+            ListenEntry(id: "dev1:1767229200000:def", deviceId: "dev1", videoId: "def", title: "B", artist: "C", album: nil, durationSeconds: nil, playedAtMs: 1_767_229_200_000, listenedSeconds: 31, source: "spotify_import"),
+        ])
+    }
+
     static func sampleLibrary() -> LibraryBody {
         let json = #"{"v":1,"feeds":{"https://feeds.example/show":{"title":"番組 \"A\" 🎙","author":"作者","thumbnailUrl":"https://img.example/a.jpg","addedAtMs":1700000000000,"removed":false,"updatedAtMs":1700000000000},"https://feeds.example/old":{"title":"","author":null,"thumbnailUrl":null,"addedAtMs":0,"removed":true,"updatedAtMs":1700000000010}},"positions":{"https://feeds.example/1.mp3":{"positionSeconds":60,"durationSeconds":600,"finished":false,"updatedAtMs":1700000000020},"https://feeds.example/2.mp3":{"positionSeconds":5,"durationSeconds":null,"finished":true,"updatedAtMs":1700000000030}}}"#
         return ConnectJSON.decode(LibraryBody.self, from: json)!

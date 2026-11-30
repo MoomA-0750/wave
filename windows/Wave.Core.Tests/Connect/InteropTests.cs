@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Wave.Core.Connect;
+using Wave.Core.Stats;
 
 namespace Wave.Core.Tests.Connect;
 
@@ -110,6 +111,14 @@ public class InteropTests
                     var library = ConnectJson.Decode<LibraryBody>(plaintext)!;
                     Assert.True(SampleLibrary().SameAs(library));
                     Assert.Equal(plaintext, ConnectJson.Encode(library));
+                    break;
+                case "stats":
+                    // 聴取ログの塊（ADR-0018）。グループの全端末が開け、書き直すと同じバイト
+                    Assert.Equal(DocKind.Stats, doc.Header.Kind);
+                    var stats = ConnectJson.Decode<StatsBody>(plaintext)!;
+                    Assert.Equal(SampleStats().Month, stats.Month);
+                    Assert.Equal(SampleStats().Entries, stats.Entries);
+                    Assert.Equal(plaintext, ConnectJson.Encode(stats));
                     break;
             }
         }
@@ -231,6 +240,10 @@ public class InteropTests
         var libraryBody = SampleLibrary();
         var libraryDoc = DocSealer.Seal(pc, chain, DocKind.Library, 1, null, 1_700_000_000_006, ConnectJson.EncodeToUtf8(libraryBody));
         var libraryState = new LibraryState { Version = 1, Doc = libraryDoc, StoreId = "store-1" };
+        // 聴取ログの塊（ADR-0018）。Kotlin の sampleStats と同じ本文
+        var statsBody = SampleStats();
+        var statsDoc = DocSealer.Seal(a, chain, DocKind.Stats, 1, null, 1_700_000_000_008, ConnectJson.EncodeToUtf8(statsBody));
+        var statsBlock = new StatsBlock { DeviceId = a.DeviceId, Month = "2026-01", Version = 1, Doc = statsDoc, ReceivedAtServerMs = 1_700_000_000_300 };
         // ログインを渡す命令（ADR-0015）: 宛先（B）の鍵にだけ包む。値は合成
         CommandBody grant = SampleLoginGrant(a.DeviceId, b.DeviceId);
         var grantDoc = DocSealer.Seal(a, chain, DocKind.Command, 1, null, 1_700_000_000_007, ConnectJson.EncodeToUtf8(grant), new HashSet<string> { b.DeviceId });
@@ -295,6 +308,16 @@ public class InteropTests
             new RelayV2.LibraryConflict { RequestId = "req-4", Latest = libraryState },
             new RelayV2.Library(),
             new RelayV2.Library { Stored = libraryState },
+            new RelayV2.StatsGet(),
+            new RelayV2.StatsGet { Have = new Dictionary<string, long> { [$"{a.DeviceId}/2026-01"] = 1, [$"{b.DeviceId}/2026-01.1"] = 3 } },
+            new RelayV2.StatsPut { RequestId = "req-5", Month = "2026-01", ExpectVersion = 0, Doc = statsDoc },
+            new RelayV2.StatsOk { RequestId = "req-5", Month = "2026-01", Version = 1 },
+            new RelayV2.StatsConflict { RequestId = "req-6", Month = "2026-01" },
+            new RelayV2.StatsConflict { RequestId = "req-6", Month = "2026-01", Latest = statsBlock },
+            new RelayV2.Stats(),
+            new RelayV2.Stats { Blocks = [statsBlock], Done = true },
+            new RelayV2.Stats { Blocks = [statsBlock], Done = true, More = true },
+            new RelayV2.Stats { Blocks = [statsBlock, statsBlock with { DeviceId = b.DeviceId }], Done = false },
         ];
 
         JsonObject DocEntry(string name, SealedDoc doc, string plaintext, string[]? openers = null)
@@ -324,6 +347,7 @@ public class InteropTests
                 DocEntry("command", commandDoc, ConnectJson.Encode(command)),
                 DocEntry("profile", profileDoc, ConnectJson.Encode(profile)),
                 DocEntry("library", libraryDoc, ConnectJson.Encode(libraryBody)),
+                DocEntry("stats", statsDoc, ConnectJson.Encode(statsBody)),
                 DocEntry("login_grant", grantDoc, ConnectJson.Encode(grant), ["b"])),
             ["handoff"] = new JsonObject { ["handoffId"] = HandoffId, ["text"] = snapshotText },
             ["relay"] = new JsonArray(relay.Select(m => (JsonNode)RelayV2.Encode(m)).ToArray()),
@@ -345,6 +369,17 @@ public class InteropTests
         var directory = SourceFixtureDirectory();
         File.WriteAllText(Path.Combine(directory, "csharp.json"), output.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n");
     }
+
+    /// <summary>Kotlin の CSharpInteropTest の sampleStats と同じもの（値は合成）。</summary>
+    internal static StatsBody SampleStats() => new()
+    {
+        Month = "2026-01",
+        Entries =
+        [
+            new ListenEntry("dev1:1767225600000:abc", "dev1", "abc", "曲 \"A\" 🎵", "歌手", "アルバム", 215, 1767225600000, 120, "youtube_music"),
+            new ListenEntry("dev1:1767229200000:def", "dev1", "def", "B", "C", null, null, 1767229200000, 31, "spotify_import"),
+        ],
+    };
 
     /// <summary>Kotlin の CSharpInteropTest の sampleLoginGrant と同じもの（値は合成）。</summary>
     internal static CommandBody.LoginGrant SampleLoginGrant(string from, string to) => new()

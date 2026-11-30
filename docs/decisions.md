@@ -1690,3 +1690,8 @@
 - 設定「聴取ログをほかの端末と同期」（`sync_listens`、既定は入）は中継のあるビルドだけに出す。読み込めるまでは同期しない（既定の入を先に使わない）。画面を閉じる前（前面の画面が 0 になるとき）にまとめ書きを待たずに書く。中継は前面にある間だけつなぐので、裏で聴いた分は次に開いたとき（`fullScan`）に書く
 - 互換の試験データ: `kotlin.json` に `stats_get`・`stats_put`・`stats_ok`・`stats_conflict`・`stats`（分割・`more`）・`error`（`rate_limited`・`too_large`）と、`stats` の doc を足した。`csharp.json` に stats があれば検証する分岐を足した（本文は文字列でなく中身で比べる。C# は null の項目を省くことがあるため）
 - 未確認: 実際の中継（未入れ替え）への接続、設定の画面の見た目、実機での移行（30 万件規模）、統計の画面がほかの端末の塊の到着で更新されること
+
+## 2026-11-30 夜: 聴取ログの同期の互換データと C# StatsSync の直し
+
+- `kotlin.json`・`csharp.json` に stats の命令 10 種・stats の doc（本文 `StatsBody`）を足した。C#（377 件）・Kotlin（handoff-protocol）・Swift（InteropTests 9 件）・Rust（interop 8 件）が互いの成果物を開き、書き直すと同じ文字列になる。本文の見本は `SampleStats`（C#）・`sampleStats`（Kotlin・Swift）で同じ値
+- C# の `StatsSync` は、`stats_conflict` で `latest` が無いとき（中継がその塊を失った）に版を 0 に戻すだけで、書いていたものを積み直さなかった（次の変更まで書かれない）。Kotlin の担当が見つけた。書いていた塊を積み直す／中継の版が覚えていた版より古いときは中継の版に合わせて積み直す、に直した
