@@ -99,7 +99,9 @@ class HouseholdStoreTest {
         val restarted = store()
         assertEquals(s.storeId, restarted.storeId)
         assertEquals(1L, restarted.latest().single().version)
-        file.writeText("{broken")
+        restarted.close()
+        s.close()
+        HouseholdStore.dbFileOf(file).writeText("not a database")
         assertFailsWith<Exception> { store() }
     }
 
@@ -226,5 +228,60 @@ class HouseholdStoreTest {
         // グループの外の署名は断る
         assertEquals(HouseholdStore.ChainResult.Rejected("not_member"), s.append(b.deviceId, MemberChain.add(b, verified(s.chainFrom(0)), RelayTestDevice().keys)))
         assertNotEquals(chain.headHash, s.welcome(a.deviceId, emptyList()).headHash)
+    }
+
+    @Test
+    fun legacyJsonIsMigratedOnceAndKeptAsMigrated() {
+        val (s, chain) = household()
+        s.claim(a.deviceId, claimId, doc(a, chain, DocKind.Command, 1))
+        assertIs<HouseholdStore.PutResult.Ok>(put(s, a, chain, 0))
+        val persisted = RelayDb.open(HouseholdStore.dbFileOf(file)).use { it.load().persisted }
+        val dir2 = Files.createTempDirectory("legacy").toFile()
+        val legacy = File(dir2, "household.json")
+        legacy.writeText(kotlinx.serialization.json.Json.encodeToString(Persisted.serializer(), persisted))
+        val migrated = HouseholdStore(legacy, listOf(a.publicKeyB64), nowMs = { now })
+        assertEquals(s.storeId, migrated.storeId)
+        assertEquals(3, migrated.chainFrom(0).size)
+        assertEquals(1L, migrated.latest().single().version)
+        assertEquals(false, legacy.exists())
+        assertEquals(true, File(dir2, "household.json.migrated").exists())
+        migrated.close()
+        // 再起動しても同じ（JSON は読まない）
+        val again = HouseholdStore(legacy, listOf(a.publicKeyB64), nowMs = { now })
+        assertEquals(s.storeId, again.storeId)
+        assertEquals(3, again.chainFrom(0).size)
+    }
+
+    @Test
+    fun brokenLegacyJsonStopsStartupAndLeavesItInPlace() {
+        val dir2 = Files.createTempDirectory("legacy").toFile()
+        val legacy = File(dir2, "household.json")
+        legacy.writeText("{broken")
+        assertFailsWith<Exception> { HouseholdStore(legacy, listOf(a.publicKeyB64)) }
+        assertEquals(true, legacy.exists())
+    }
+
+    @Test
+    fun householdResetDeletesOnlyThatHouseholdAndAnotherStoreIdFollows() {
+        val (s, _) = household()
+        val oldStoreId = s.storeId
+        s.close()
+        val hid = RelayDb.open(HouseholdStore.dbFileOf(file)).use { it.householdIds().single() }
+        assertEquals("no such household", HouseholdStore.reset(file, "other"))
+        assertEquals("household deleted", HouseholdStore.reset(file, hid))
+        assertEquals("no household", HouseholdStore.reset(file, null))
+        val fresh = store()
+        assertEquals(0, fresh.members().size)
+        assertEquals(false, fresh.storeId == oldStoreId)
+    }
+
+    @Test
+    fun aDbWithTwoHouseholdsStopsStartup() {
+        val (s, _) = household()
+        s.close()
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${HouseholdStore.dbFileOf(file).absolutePath}").use { c ->
+            c.createStatement().use { it.executeUpdate("INSERT INTO chain_records(household_id, seq, json) VALUES('other', 0, '{}')") }
+        }
+        assertFailsWith<IllegalStateException> { store() }
     }
 }

@@ -16,14 +16,14 @@ import java.io.File
  * - WAVE_RELAY_BOOTSTRAP_KEYS: グループを作れる端末の署名公開鍵（base64url の SPKI、カンマ区切り）
  * - WAVE_RELAY_PORT: 待ち受けのポート（既定 8791）。tailscale serve からだけ届くよう 127.0.0.1 に置く
  *
- * 引数 `household-reset`: グループ（鎖・状態・storeId）を消す（L-13。アプリからは消せない）。中継を止めてから打つ
+ * 引数 `household-reset [グループ ID]`: グループ（鎖・状態・統計）を消す。storeId は残す（L-13。アプリからは消せない）。中継を止めてから打つ
  */
 fun main(args: Array<String>) {
     val protocol = System.getenv("WAVE_RELAY_PROTOCOL")
     require(protocol == "v2") { "WAVE_RELAY_PROTOCOL=v2 を設定すること（v1 の中継は消した。値: ${protocol ?: "なし"}）" }
     val data = File(System.getenv("WAVE_RELAY_DATA") ?: "relay-household.json")
     if (args.firstOrNull() == "household-reset") {
-        println(if (data.delete()) "household deleted" else "no household file")
+        println(HouseholdStore.reset(data, args.getOrNull(1)))
         return
     }
     val host = System.getenv("WAVE_RELAY_HOST") ?: error("WAVE_RELAY_HOST")

@@ -103,8 +103,10 @@ class LibrarySyncSimulationTest {
         a.client.library.publish(LibraryBody(feeds = mapOf("https://x/f" to feed("X", 10))))
         relay.run()
         // 中継がライブラリだけを失う（同じ保存のまま）
-        val saved = kotlinx.serialization.json.Json.parseToJsonElement(relay.file.readText()).let { it as kotlinx.serialization.json.JsonObject }
-        relay.file.writeText(kotlinx.serialization.json.JsonObject(saved - "library").toString())
+        relay.store.close()
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${HouseholdStore.dbFileOf(relay.file).absolutePath}").use { c ->
+            c.createStatement().use { it.executeUpdate("DELETE FROM docs WHERE kind='library'") }
+        }
         relay.store = HouseholdStore(relay.file, listOf(a.publicKeyB64), { now })
         assertNull(relay.store.library())
         var puts = 0

@@ -1,6 +1,5 @@
 package xyz.mooma0750.wave.relay.v2
 
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import xyz.mooma0750.wave.handoff.crypto.EnvelopeSealer
 import xyz.mooma0750.wave.handoff.crypto.WaveCrypto
@@ -28,31 +27,11 @@ import java.util.Base64
  * transfer の途中（pending）はメモリだけに持つ（再起動で消えてよい）。
  */
 class HouseholdStore(
+    /** 保存先。`.json` で終わるなら、同名の `.sqlite` を DB にし、あれば JSON を 1 回だけ移す（ADR-0018）。 */
     private val file: File,
     bootstrapKeys: List<String>,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
-    @Serializable
-    private data class StoredDoc(
-        val version: Long,
-        val doc: SealedDoc,
-        val receivedAtServerMs: Long,
-    )
-
-    @Serializable
-    private data class Persisted(
-        val storeId: String,
-        val chain: List<ChainRecord> = emptyList(),
-        val cursor: StoredDoc? = null,
-        val queue: StoredDoc? = null,
-        val activeDeviceId: String? = null,
-        val claimOrder: Long = 0,
-        /** 端末ごとの最新の claim の順番。 */
-        val claimOrders: Map<String, Long> = emptyMap(),
-        /** ライブラリ（ADR-0013）。 */
-        val library: StoredDoc? = null,
-    )
-
     private class Pending(
         val claimId: String,
         val owner: String,
@@ -69,7 +48,7 @@ class HouseholdStore(
             EnvelopeSealer.deviceId(bytes) to key
         }
 
-    private var persisted: Persisted
+    private lateinit var persisted: Persisted
     private var chain: VerifiedChain? = null
     private var pending: Pending? = null
 
@@ -80,18 +59,47 @@ class HouseholdStore(
     @Synchronized
     fun takeDroppedPending(): String? = droppedByClaim.also { droppedByClaim = null }
 
+    private val db: RelayDb
+
+    /** 保存してあるグループの ID（グループが無い間は null）。 */
+    private var householdId: String? = null
+
     init {
-        // ファイルがあるのに読めなければ起動を止める（storeId を作り直すと、全端末に「作り直された」と出る）
-        persisted =
-            if (file.exists()) {
-                json.decodeFromString(Persisted.serializer(), file.readText())
-            } else {
-                Persisted(storeId = b64.encodeToString(WaveCrypto.randomBytes(16))).also(::write)
+        // DB があるのに読めなければ起動を止める（storeId を作り直すと、全端末に「作り直された」と出る）
+        val dbFile = dbFileOf(file)
+        val legacy = if (file.name.endsWith(".json")) file else null
+        val fresh = !dbFile.exists()
+        db = RelayDb.open(dbFile)
+        try {
+            if (fresh) {
+                if (legacy != null && legacy.exists()) {
+                    val old = json.decodeFromString(Persisted.serializer(), legacy.readText())
+                    val hid = householdIdOf(old.chain)
+                    db.importAll(old, hid)
+                    Files.move(legacy.toPath(), File(legacy.path + ".migrated").toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            } else if (legacy != null && legacy.exists()) {
+                System.err.println("relay: ${legacy.name} は無視します（${dbFile.name} が既にあります）")
             }
-        if (persisted.chain.isNotEmpty()) {
-            chain = (MemberChain.verify(persisted.chain) as? ChainVerification.Ok)?.chain ?: error("保存した鎖を検証できません")
+            // 作ったばかりの DB・`household-reset` の後は新しい ID（端末には「作り直された」と出る。決定 L-12）
+            if (db.storeId() == null) db.setStoreId(b64.encodeToString(WaveCrypto.randomBytes(16)))
+            val loaded = db.load()
+            persisted = loaded.persisted
+            householdId = loaded.householdId
+            if (persisted.chain.isNotEmpty()) {
+                chain = (MemberChain.verify(persisted.chain) as? ChainVerification.Ok)?.chain ?: error("保存した鎖を検証できません")
+            }
+        } catch (e: Throwable) {
+            db.close()
+            throw e
         }
     }
+
+    private fun householdIdOf(records: List<ChainRecord>): String? =
+        if (records.isEmpty()) null else (MemberChain.verify(records.take(1)) as? ChainVerification.Ok)?.chain?.householdId ?: error("保存した鎖を検証できません")
+
+    @Synchronized
+    fun close() = db.close()
 
     val storeId: String
         @Synchronized get() = persisted.storeId
@@ -410,21 +418,33 @@ class HouseholdStore(
 
     /** 書いてから入れ替える。書けなければ例外（メモリも変えない）。 */
     private fun save(next: Persisted) {
-        write(next)
+        val hid = householdId ?: householdIdOf(next.chain)
+        if (hid != null) db.commit(hid, persisted, next)
         persisted = next
-    }
-
-    private fun write(next: Persisted) {
-        val temp = File(file.parentFile ?: File("."), "${file.name}.tmp")
-        java.io.FileOutputStream(temp).use { stream ->
-            stream.write(json.encodeToString(Persisted.serializer(), next).encodeToByteArray())
-            // 返事をした書き込みを、電源が落ちても失わない
-            stream.fd.sync()
-        }
-        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        householdId = hid
     }
 
     companion object {
+        /** 保存先の指定から DB のファイルを決める。`.json` は同名の `.sqlite`。 */
+        fun dbFileOf(file: File): File = if (file.name.endsWith(".json")) File(file.parentFile, file.name.removeSuffix(".json") + ".sqlite") else file
+
+        /** `household-reset`: そのグループ（ID 省略はグループが 1 つのときだけ）の行を全部消す。消したか。 */
+        fun reset(
+            file: File,
+            householdId: String?,
+        ): String {
+            val dbFile = dbFileOf(file)
+            if (!dbFile.exists()) return "no household"
+            RelayDb.open(dbFile).use { db ->
+                val ids = db.householdIds()
+                if (ids.isEmpty()) return "no household"
+                val target = householdId ?: ids.singleOrNull() ?: return "複数のグループがあります。ID を指定してください: ${ids.joinToString()}"
+                if (target !in ids) return "no such household"
+                db.deleteHousehold(target)
+                return "household deleted"
+            }
+        }
+
         const val PENDING_MS = 10_000L
         const val MAX_RECIPIENTS = 32
     }

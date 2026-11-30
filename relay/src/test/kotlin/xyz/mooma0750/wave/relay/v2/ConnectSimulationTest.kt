@@ -386,7 +386,8 @@ class ConnectSimulationTest {
         val old = relay.store.latest().single { it.kind == xyz.mooma0750.wave.handoff.v2.StateKind.Cursor }
         // 中継が保存を作り直し（storeId が変わる）、古い状態を最新として見せる
         b.disconnect()
-        relay.file.delete()
+        relay.store.close()
+        HouseholdStore.reset(relay.file, null)
         relay.store = HouseholdStore(relay.file, listOf(a.publicKeyB64), { now })
         b.connect()
         relay.inject(b.deviceId, RelayV2.State(old.copy(storeId = relay.store.storeId)))
@@ -756,7 +757,8 @@ class ConnectSimulationTest {
         assertTrue(b.events.contains(ClientEvent.ChainForked))
         // サーバーの保存を作り直す（storeId が変わる）
         b.disconnect()
-        relay.file.delete()
+        relay.store.close()
+        HouseholdStore.reset(relay.file, null)
         relay.store = HouseholdStore(relay.file, listOf(a.publicKeyB64), { now })
         b.connect()
         relay.run()

@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.websockets)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.sqlite.jdbc)
     testImplementation(kotlin("test"))
     testImplementation(libs.ktor.server.test.host)
 }
