@@ -2,20 +2,8 @@ package xyz.mooma0750.wave.core.stats
 
 import kotlinx.serialization.Serializable
 
-/** 聴取ログの1件（ADR-0018 の 4）。聴いたと数える規則は ListenCounter（30秒か曲長の半分、シークは除く）。 */
-@Serializable
-data class ListenEntry(
-    val id: String,
-    val deviceId: String,
-    val videoId: String,
-    val title: String,
-    val artist: String,
-    val album: String? = null,
-    val durationSeconds: Int? = null,
-    val playedAtMs: Long,
-    val listenedSeconds: Int,
-    val source: String,
-)
+/** 聴取ログの1件（ADR-0018 の 4）。同期の塊の本文にも使うので、定義は handoff-protocol にある。聴いたと数える規則は ListenCounter（30秒か曲長の半分、シークは除く）。 */
+typealias ListenEntry = xyz.mooma0750.wave.handoff.v2.ListenEntry
 
 enum class StatsPeriod { Week, Month, Year, All }
 

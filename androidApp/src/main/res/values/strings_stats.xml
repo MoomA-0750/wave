@@ -61,8 +61,10 @@
     <string name="stats_menu">More</string>
     <string name="settings_record_listens_title">Record what you listen to for stats</string>
     <string name="settings_record_listens_summary">Keeps the songs you play on this device (30 seconds or half the song) for Stats. Turn off to stop recording</string>
+    <string name="settings_sync_listens_title">Sync listening log with other devices</string>
+    <string name="settings_sync_listens_summary">Keeps the listening log in step across the devices in your group, end-to-end encrypted through the relay. Turn off to stop sending and receiving</string>
     <string name="settings_erase_stats_title">Erase all stats</string>
-    <string name="settings_erase_stats_summary">Deletes the whole listening log recorded on this device. This can\'t be undone</string>
+    <string name="settings_erase_stats_summary">Deletes the whole listening log recorded on this device. With sync on, this device\'s part is also removed from your other devices. This can\'t be undone</string>
     <string name="settings_erase_stats_button">Erase</string>
     <string name="settings_erase_stats_confirm_title">Erase all stats?</string>
     <string name="settings_erase_stats_confirm_body">This deletes the whole listening log on this device, including history imported from Spotify or YouTube Music. This can\'t be undone</string>

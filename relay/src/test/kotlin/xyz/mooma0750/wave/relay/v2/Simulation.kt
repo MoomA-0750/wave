@@ -31,6 +31,7 @@ class FakeRelay(
     var store = HouseholdStore(file, bootstrapKeys, nowMs)
     private val connected = LinkedHashMap<String, (RelayV2) -> Unit>()
     private val librarySubscribers = HashSet<String>()
+    private val statsSubscribers = HashSet<String>()
     private val outbox = ArrayDeque<Pair<String, RelayV2>>()
     private val held = ArrayList<Pair<String, RelayV2>>()
     val log = ArrayList<String>()
@@ -56,6 +57,7 @@ class FakeRelay(
     fun disconnect(deviceId: String) {
         connected.remove(deviceId)
         librarySubscribers.remove(deviceId)
+        statsSubscribers.remove(deviceId)
         router.broadcastExpired(store.expirePending(disconnected = deviceId), outlet(null))
         broadcast(RelayV2.Presence(connected.keys.toList()))
     }
@@ -131,6 +133,15 @@ class FakeRelay(
                 deviceId?.let { librarySubscribers += it }
             }
 
+            override fun subscribeStats() {
+                deviceId?.let { statsSubscribers += it }
+            }
+
+            override fun broadcastStats(
+                message: RelayV2,
+                except: String?,
+            ) = connected.keys.filter { it != except && it in statsSubscribers }.forEach { post(it, message) }
+
             override fun broadcastLibrary(
                 message: RelayV2,
                 except: String?,
@@ -160,6 +171,8 @@ class SimDevice(
     var accountTag: String? = "tag-account-1",
     /** 端末の時計のずれ（順序の判断に使われないことを確かめる）。 */
     private val epochSkewMs: Long = 0,
+    /** true なら聴取ログの同期（StatsSync）を付ける。既存の試験の流れを変えないよう、既定は付けない。 */
+    withStats: Boolean = false,
 ) : DeviceSigner, KxOpener {
     private val identity = WaveCrypto.generateEphemeralKeyPair()
     private val kx = WaveCrypto.generateEphemeralKeyPair()
@@ -208,6 +221,10 @@ class SimDevice(
     var currentItemId = "item-0"
     val events = ArrayList<ClientEvent>()
 
+    /** 聴取ログの保存（withStats のとき ConnectClient に渡す）。 */
+    val stats = xyz.mooma0750.wave.handoff.v2.InMemoryStatsStorage()
+    private val statsAttached = withStats
+
     /** 中継から届いたライブラリ（合わせた後のもの）。 */
     var library: xyz.mooma0750.wave.handoff.v2.LibraryBody? = null
 
@@ -244,6 +261,7 @@ class SimDevice(
             signer = this,
             opener = this,
             role = role,
+            statsStorage = if (statsAttached) stats else null,
             send = { message -> relay().fromClient(deviceId, message) },
             effects =
                 object : ConnectClient.Effects {

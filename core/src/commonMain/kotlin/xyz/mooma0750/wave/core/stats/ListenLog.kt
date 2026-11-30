@@ -27,6 +27,21 @@ object ListenLog {
         current: List<ListenEntry>,
         incoming: List<ListenEntry>,
     ): Pair<List<ListenEntry>, Int> {
+        val (drop, fresh) = planSpotify(current, incoming)
+        val base = if (drop.isEmpty()) current else current.filter { it.id !in drop }
+        val (merged, added) = merge(base, fresh)
+        // 拡張版で置き換えた分は、足した件数には数えるが、減った分は別に返さない
+        return merged to added
+    }
+
+    /**
+     * [mergeSpotify] の計画だけ（保存が SQLite の端末は、全件を読まずに差分だけ書くために使う）。
+     * current は自分の記録のうち Spotify の取り込み分（それ以外が混じっていてもよい）。返すのは、消す記録の ID と、足す記録。
+     */
+    fun planSpotify(
+        current: List<ListenEntry>,
+        incoming: List<ListenEntry>,
+    ): Pair<Set<String>, List<ListenEntry>> {
         fun k(e: ListenEntry) = e.title + "\u0001" + e.artist
         val byKey = HashMap<String, MutableList<ListenEntry>>()
         for (e in current) if (e.source == ListenStats.SOURCE_SPOTIFY_IMPORT) byKey.getOrPut(k(e)) { mutableListOf() } += e
@@ -41,9 +56,6 @@ object ListenLog {
             }
             fresh += e
         }
-        val base = if (drop.isEmpty()) current else current.filter { it.id !in drop }
-        val (merged, added) = merge(base, fresh)
-        // 拡張版で置き換えた分は、足した件数には数えるが、減った分は別に返さない
-        return merged to added
+        return drop to fresh
     }
 }

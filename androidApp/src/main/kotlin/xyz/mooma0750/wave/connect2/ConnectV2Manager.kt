@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -66,6 +67,9 @@ class ConnectV2Manager(
     private val uiInForeground: () -> Boolean,
     /** 端末の表示名の既定の文言を引く（端末の言語に従う）。 */
     private val resources: android.content.res.Resources,
+    /** この端末の聴取ログ（ADR-0018）。同期の保存と、変わったときの知らせに使う。 */
+    private val listens: xyz.mooma0750.wave.stats.ListenStore,
+    private val settings: xyz.mooma0750.wave.settings.AppSettings,
 ) {
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "connect-v2") }.asCoroutineDispatcher()
     private val keys = DeviceKeysV2(identity, File(storageFile.parentFile, "connect-v2-kx.bin"))
@@ -440,6 +444,16 @@ class ConnectV2Manager(
     @Volatile
     private var writer = false
 
+    /** 設定「聴取ログをほかの端末と同期」（読み込めるまでは同期しない）。 */
+    @Volatile
+    private var statsSyncEnabled = false
+
+    /** 手元の聴取ログが変わった（30 秒のまとめ書きを始める）。 */
+    private fun onListensChanged() = post { client?.stats?.notifyChanged() }
+
+    /** 画面を閉じる前に、まとめ書きを待たずに書く（つながっていれば）。 */
+    fun flushStats() = post { client?.stats?.flushNow() }
+
     private fun post(block: () -> Unit) {
         appScope.launch(dispatcher) {
             try {
@@ -513,6 +527,9 @@ class ConnectV2Manager(
                 epochMs = System::currentTimeMillis,
                 newId = { UUID.randomUUID().toString() },
                 initial = initial,
+                // 聴取ログの保存が開けなくても、再生の連携は動かす
+                statsStorage = runCatching { listens.storage }.getOrNull(),
+                statsEnabled = { statsSyncEnabled },
             )
         host.listener = listener
         seenGeneration = session.loginGenerationId()
@@ -629,6 +646,10 @@ class ConnectV2Manager(
                 val cleared = runBlocking(Dispatchers.Main) { host.endpoint?.queueClearFlow(currentItemId) == true }
                 Log.i(WaveApplication.LOG_TAG, "connect-v2 queue clear-flow received cleared=$cleared")
                 return cleared
+            }
+
+            override fun statsChanged() {
+                listens.remoteChanged()
             }
 
             override fun libraryChanged(body: xyz.mooma0750.wave.handoff.v2.LibraryBody) {
@@ -1061,6 +1082,14 @@ class ConnectV2Manager(
     // 状態（effects・listener）を作ってから始める（別のスレッドで load が先に走らないように）
     init {
         post { load() }
+        listens.onLocalChange = ::onListensChanged
+        // 設定の切り替え（入にしたら、つながっていれば受け取りを頼んで書き始める）
+        appScope.launch {
+            settings.syncListens.distinctUntilChanged().collect { enabled ->
+                statsSyncEnabled = enabled
+                if (enabled) post { client?.stats?.onConnected() }
+            }
+        }
         // 接続に関係なく回す（transfer の期限・アカウントタグの計算、レビュー p6b34 中-4・高-4）
         appScope.launch {
             while (true) {

@@ -134,6 +134,17 @@ class CSharpInteropTest {
         )
 
     /** C# の InteropTests.SampleLoginGrant と同じもの（値は合成）。 */
+    /** 聴取ログの塊の本文（ADR-0018）。C# の InteropTests.SampleStats と同じもの。 */
+    private fun sampleStats() =
+        StatsBody(
+            month = "2026-01",
+            entries =
+                listOf(
+                    ListenEntry("dev1:1767225600000:abc", "dev1", "abc", "曲 \"A\" 🎵", "歌手", "アルバム", 215, 1_767_225_600_000, 120, "youtube_music"),
+                    ListenEntry("dev1:1767229200000:def", "dev1", "def", "B", "C", null, null, 1_767_229_200_000, 31, "spotify_import"),
+                ),
+        )
+
     private fun sampleLoginGrant(
         from: String,
         to: String,
@@ -187,6 +198,11 @@ class CSharpInteropTest {
         // ライブラリ（ADR-0013）は操作だけの端末（PC）も書ける
         val libraryBody = sampleLibrary()
         val libraryDoc = DocSealer.seal(pc, chain, DocKind.Library, 1, null, 1_700_000_000_006, ConnectJson.json.encodeToString(LibraryBody.serializer(), libraryBody).encodeToByteArray())
+        // 聴取ログの塊（ADR-0018）: 書けるのは自分の塊だけ（書き手は A）
+        val statsBody = sampleStats()
+        val statsText = ConnectJson.json.encodeToString(StatsBody.serializer(), statsBody)
+        val statsDoc = DocSealer.seal(a, chain, DocKind.Stats, 1, null, 1_700_000_000_008, statsText.encodeToByteArray())
+        val statsBlock = StatsBlock(a.deviceId, "2026-01", 1, statsDoc, 1_700_000_000_300)
         // ログインを渡す命令（ADR-0015）: 宛先（B）の鍵にだけ包む。値は合成
         val grant: CommandBody = sampleLoginGrant(a.deviceId, b.deviceId)
         val grantText = ConnectJson.json.encodeToString(CommandBody.serializer(), grant)
@@ -272,6 +288,18 @@ class CSharpInteropTest {
                 RelayV2.LibraryConflict("req-4", LibraryState(1, libraryDoc, "store-1")),
                 RelayV2.Library(),
                 RelayV2.Library(LibraryState(1, libraryDoc, "store-1")),
+                RelayV2.StatsGet(),
+                RelayV2.StatsGet(mapOf("${a.deviceId}/2026-01" to 1L, "${b.deviceId}/2026-01.1" to 3L)),
+                RelayV2.StatsPut("req-5", "2026-01", 0, statsDoc),
+                RelayV2.StatsOk("req-5", "2026-01", 1),
+                RelayV2.StatsConflict("req-6", "2026-01"),
+                RelayV2.StatsConflict("req-6", "2026-01", statsBlock),
+                RelayV2.Stats(),
+                RelayV2.Stats(listOf(statsBlock), done = true),
+                RelayV2.Stats(listOf(statsBlock), done = true, more = true),
+                RelayV2.Stats(listOf(statsBlock, statsBlock.copy(deviceId = b.deviceId)), done = false),
+                RelayV2.Error("rate_limited", "req-5"),
+                RelayV2.Error("too_large", "req-5"),
             )
 
         val fixture =
@@ -298,6 +326,7 @@ class CSharpInteropTest {
                         add(docEntry("command", commandDoc, ConnectJson.json.encodeToString(CommandBody.serializer(), command)))
                         add(docEntry("profile", profileDoc, ConnectJson.json.encodeToString(ProfileBody.serializer(), ProfileBody("Windows PC"))))
                         add(docEntry("library", libraryDoc, ConnectJson.json.encodeToString(LibraryBody.serializer(), libraryBody)))
+                        add(docEntry("stats", statsDoc, statsText))
                         add(docEntry("login_grant", grantDoc, grantText, openers = listOf("b")))
                     },
                 )
@@ -386,6 +415,13 @@ class CSharpInteropTest {
                     val grant = assertIs<CommandBody.LoginGrant>(ConnectJson.json.decodeFromString(CommandBody.serializer(), str(entry, "plaintext")))
                     assertEquals(sampleLoginGrant(a.deviceId, b.deviceId), grant)
                     assertEquals(listOf(b.deviceId), doc.recipients.map { it.deviceId })
+                }
+                "stats" -> {
+                    // C# は null の項目を省くことがあるので、文字列ではなく中身で比べる
+                    val body = ConnectJson.json.decodeFromString(StatsBody.serializer(), str(entry, "plaintext"))
+                    assertEquals(sampleStats(), body)
+                    assertEquals(a.deviceId, doc.header.writerId)
+                    assertEquals(DocKind.Stats, doc.header.kind)
                 }
                 "library" -> {
                     val body = ConnectJson.json.decodeFromString(LibraryBody.serializer(), str(entry, "plaintext"))

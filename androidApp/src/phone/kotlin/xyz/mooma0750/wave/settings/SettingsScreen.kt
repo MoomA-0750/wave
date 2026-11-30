@@ -132,6 +132,19 @@ fun SettingsScreen(
                     },
                 )
             }
+            // 中継（Connect）につながるときだけ出す（時計・中継の無いビルドには同期が無い）
+            if (container.connectV2 != null) item {
+                val syncListens by container.settings.syncListens.collectAsStateWithLifecycle(initialValue = null)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_sync_listens_title)) },
+                    supportingContent = { Text(stringResource(R.string.settings_sync_listens_summary)) },
+                    trailingContent = {
+                        syncListens?.let { enabled ->
+                            Switch(checked = enabled, onCheckedChange = { container.appScope.launch { container.settings.setSyncListens(it) } })
+                        }
+                    },
+                )
+            }
             item {
                 var confirmErase by remember { mutableStateOf(false) }
                 ListItem(

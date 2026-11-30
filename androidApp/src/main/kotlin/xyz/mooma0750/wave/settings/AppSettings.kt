@@ -69,6 +69,16 @@ class AppSettings(
         store.edit { it[RECORD_LISTENS] = enabled }
     }
 
+    /** 聴取ログをグループのほかの端末と同期するか（ADR-0018。既定は同期する）。切れば中継へ送らず、受け取りも頼まない。 */
+    val syncListens: Flow<Boolean> =
+        store.data
+            .map { it[SYNC_LISTENS] ?: true }
+            .catch { if (it is IOException) emit(true) else throw it }
+
+    suspend fun setSyncListens(enabled: Boolean) {
+        store.edit { it[SYNC_LISTENS] = enabled }
+    }
+
     /** 登録したアーティストの新作を通知で知らせるか（既定は知らせる）。 */
     val releaseNotices: Flow<Boolean> =
         store.data
@@ -238,6 +248,7 @@ class AppSettings(
     private companion object {
         val HISTORY_ENABLED = booleanPreferencesKey("history_enabled")
         val RECORD_LISTENS = booleanPreferencesKey("record_listens")
+        val SYNC_LISTENS = booleanPreferencesKey("sync_listens")
         val RELEASE_NOTICES = booleanPreferencesKey("release_notices")
         val ORIGINAL_TITLES = booleanPreferencesKey("original_titles")
         val QUEUE_NOTICE = booleanPreferencesKey("queue_notice")

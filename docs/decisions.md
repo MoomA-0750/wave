@@ -1677,3 +1677,16 @@
 - 試験: `FakeRelay` に `stats_*`（CAS・頻度の断り・購読者への配信・返事の分割・保存の作り直し）と、書き込みの前に別の書き手を差し込む口を足した。`SimDevice` は鍵を渡せて、聴取ログの保存を持てる
 - 戻し方: `listens.jsonl.migrated` の名前を戻し、`listens.db`（と `-wal`・`-shm`）を消せば前の版が読める
 - 未確認: 実際の中継（未入れ替え）への接続、設定の見た目、統計ページがほかの端末の塊の到着で更新されること（今は開き直すまで）、アプリ終了前の書き出し（未実装）。Mac での実機の確認は `swift build`・iPhone 向けコンパイル・WaveCore の試験（341 件）まで
+
+
+## 2026-11-30 Android の聴取ログの SQLite 化と中継への同期（ADR-0018）
+
+- 設計は `docs/relay-sqlite-stats-design.md`（§2・§4・§7）。Windows の `StatsSync`・`ListenDb` と同じ流れ・同じ塊の形・同じ版/CAS/置き換えの決まりを Kotlin に移した。夜間の仮決定で、戻せる（`listens.jsonl.migrated` を戻し `listens.db` を消す）
+- 置き場所: `StatsSync`・`IStatsStorage`・`SyncRow`・試験用の `InMemoryStatsStorage` は `handoff-protocol/jvmSharedMain`、`ListenEntry`・`StatsBody` は `commonMain`。`ListenEntry` は core にあったが、core は handoff-protocol に依る（`api`）ので、定義を handoff-protocol に移し、core には同名の `typealias` を残した（既存の import・コンストラクタ・`serializer()` はそのまま通る）
+- `ConnectClient` に任意の `statsStorage`（無ければ同期しない）と `statsEnabled` を足し、`stats`（`LibrarySync` と同じ作り）を `welcome`・加入・保存の作り直しの受け入れ・一覧の更新・`tick`・切断で呼ぶ。`requestId` が書き込み中のものと一致する `error`（`rate_limited`・`too_large`・`quota`）だけ `StatsSync` へ回す
+- 保存: `android.database.sqlite`（Room は入れていない）。JVM の単体試験で動かせるよう、SQL の窓口 `ListenSql` を切り、端末は `AndroidListenSql`、試験は sqlite-jdbc（`testImplementation` に足した。中継が既に使っている版）。表は Windows と同じ（`sync_state` の列は `block_key`。`YYYY-MM[.N]` を入れる）。完了印 `meta.ready` は最後
+- 参照実装（C# の `StatsSync`）との違い 1 つ: 食い違い（conflict）で `latest` が無いとき（中継がその塊を失った）、C# は版を 0 に戻すだけで書き直しを積まないので、次の変更まで書かれない。Kotlin は書いていたものを積み直す。`latest` の版が覚えていた版より古い（中継が巻き戻った）ときも、中継の言う版に合わせて取り込む。C# の側にも同じ直しが要る（別担当に伝える）
+- Spotify の近傍の重複（2 分以内・拡張版を残す）は、全件を読まずに差分だけ書くため `ListenLog.planSpotify`（消す ID と足す記録）に切り出した。`mergeSpotify` は同じ結果を返す
+- 設定「聴取ログをほかの端末と同期」（`sync_listens`、既定は入）は中継のあるビルドだけに出す。読み込めるまでは同期しない（既定の入を先に使わない）。画面を閉じる前（前面の画面が 0 になるとき）にまとめ書きを待たずに書く。中継は前面にある間だけつなぐので、裏で聴いた分は次に開いたとき（`fullScan`）に書く
+- 互換の試験データ: `kotlin.json` に `stats_get`・`stats_put`・`stats_ok`・`stats_conflict`・`stats`（分割・`more`）・`error`（`rate_limited`・`too_large`）と、`stats` の doc を足した。`csharp.json` に stats があれば検証する分岐を足した（本文は文字列でなく中身で比べる。C# は null の項目を省くことがあるため）
+- 未確認: 実際の中継（未入れ替え）への接続、設定の画面の見た目、実機での移行（30 万件規模）、統計の画面がほかの端末の塊の到着で更新されること

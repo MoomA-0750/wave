@@ -119,6 +119,8 @@ class WaveApplication :
                     val before = container.startedActivities
                     container.startedActivities = (before - 1).coerceAtLeast(0)
                     if (before == 1) {
+                        // 聴取ログのまとめ書きを待たずに書く（切れる前に）
+                        container.connectV2?.flushStats()
                         val relay = container.connectV2?.relay
                         // 画面の回転などで作り直すだけなら、すぐ切らない（つなぎ直しを避ける、レビュー p6b34 低-5）。数は後で必ず戻す
                         if (activity.isChangingConfigurations) {
@@ -493,6 +495,8 @@ class AppContainer(
                 labelsFile = java.io.File(context.noBackupFilesDir, "connect-v2-labels.json"),
                 uiInForeground = { startedActivities > 0 },
                 resources = appContext.resources,
+                listens = listens,
+                settings = settings,
             )
         } else {
             null

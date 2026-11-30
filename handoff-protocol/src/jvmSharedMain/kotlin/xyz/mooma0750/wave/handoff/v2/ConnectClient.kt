@@ -90,6 +90,10 @@ class ConnectClient(
     private val epochMs: () -> Long,
     private val newId: () -> String,
     initial: ClientPersisted = ClientPersisted(),
+    /** 聴取ログの保存（ADR-0018）。渡さなければ聴取ログは同期しない。 */
+    private val statsStorage: IStatsStorage? = null,
+    /** 設定「聴取ログをほかの端末と同期」。切れていれば stats_get も送らない。 */
+    private val statsEnabled: () -> Boolean = { true },
 ) {
     interface Effects {
         /** 一時停止し、止めた時点の手元の再生を返す（最後のカーソルの位置を今に合わせる、レビュー p6b34 高-3）。 */
@@ -151,6 +155,9 @@ class ConnectClient(
 
         /** ほかの端末と合わせたライブラリが届いた（手元に取り込む、ADR-0013）。 */
         fun libraryChanged(body: LibraryBody) {}
+
+        /** ほかの端末の聴取ログの塊が手元に入った（統計の画面を読み直す、ADR-0018）。 */
+        fun statsChanged() {}
 
         /** グループの端末からログインが渡された（wave-api だけが受け取る、ADR-0015）。確かめは済んでいる。 */
         fun loginGranted(grant: CommandBody.LoginGrant) {}
@@ -349,9 +356,18 @@ class ConnectClient(
         LibrarySync(signer, opener, send, { chain }, { storeId.takeIf { pendingStoreId == null } }, epochMs, newId) { effects.libraryChanged(it) }
     }
 
+    /** 聴取ログの同期（ADR-0018）。手元の記録が変わったら stats.notifyChanged を呼ぶ。保存を渡していなければ null。 */
+    val stats: StatsSync? by lazy {
+        statsStorage?.let { storage ->
+            StatsSync(signer, opener, send, { chain }, { storeId.takeIf { pendingStoreId == null } }, epochMs, newId, storage, statsEnabled)
+                .also { it.onRemoteChanged = { effects.statsChanged() } }
+        }
+    }
+
     fun onMessage(message: RelayV2) {
         when (message) {
             is RelayV2.Library, is RelayV2.LibraryOk, is RelayV2.LibraryConflict -> library.onMessage(message)
+            is RelayV2.Stats, is RelayV2.StatsOk, is RelayV2.StatsConflict -> stats?.onMessage(message)
             is RelayV2.Welcome -> onWelcome(message)
             is RelayV2.Chain -> onChain(message.records)
             // 自分の追記の返事（chain_ok）は、他の端末への chain_changed を受けないので、同じく取り直す（宛先を書き直すため）
@@ -374,6 +390,7 @@ class ConnectClient(
     fun onDisconnected() {
         resetConnection()
         library.onDisconnected()
+        stats?.onDisconnected()
         // 取り込む前に切れた引き取りは捨てる（つながり直した後に、古い状態から突然取り込まない。レビュー p6b34 中-4）
         val waiting = transfer
         if (waiting != null && !waiting.adopting) {
@@ -486,6 +503,7 @@ class ConnectClient(
         welcome.states.forEach(::onState)
         maybeResume()
         library.onConnected()
+        stats?.onConnected()
     }
 
     /** 本人が「この状態から始める」を押した（L-12）。床を捨てて新しい storeId を受け入れる。 */
@@ -507,6 +525,7 @@ class ConnectClient(
         send(RelayV2.StateGet)
         flush()
         library.onConnected()
+        stats?.onConnected()
     }
 
     private fun onChain(newRecords: List<ChainRecord>) {
@@ -566,6 +585,7 @@ class ConnectClient(
                 flush()
                 // グループに入ったばかりなら、つながったときの library_get はグループの外として断られている。頼み直す
                 if (joining) library.onConnected() else library.onChainUpdated()
+                if (joining) stats?.onConnected() else stats?.onChainUpdated()
             }
             ChainVerification.Fork -> effects.event(ClientEvent.ChainForked)
             ChainVerification.Rollback -> effects.event(ClientEvent.ChainRolledBack)
@@ -786,6 +806,9 @@ class ConnectClient(
     }
 
     private fun onError(error: RelayV2.Error) {
+        // 聴取ログの書き込みの断り（rate_limited・too_large・quota など）は、聴取ログの同期へ
+        val statsSync = stats
+        if (statsSync != null && statsSync.ownsRequest(error.requestId)) return statsSync.onMessage(error)
         val sent = error.requestId?.let { inflight.remove(it) }
         when (error.code) {
             // 書き込みを断られた: 持っている最新の証拠で止まる理由が無く、自分の claim が一番後（または誰も再生中でない）なら、すぐ claim し直す
@@ -1263,6 +1286,7 @@ class ConnectClient(
 
     /** 時間の経過。transfer で前の端末から返事が無ければ、最後の状態から取り込む。 */
     fun tick() {
+        stats?.tick()
         if (floorDirty && lastPersistMs.let { it == null || nowMs() - it >= FLOOR_PERSIST_MS }) persist()
         // 引き受けたものを書けないまま10秒たったら、頼むのをやめる（手元に置いたまま）
         if (handOff?.let { nowMs() - it.startedAtMs > HAND_OFF_WAIT_MS } == true) handOff = null

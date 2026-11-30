@@ -121,4 +121,6 @@ dependencies {
 
     testImplementation(libs.junit4)
     testImplementation(kotlin("test"))
+    // 聴取ログの SQLite を JVM の単体試験で動かす（端末では android.database.sqlite）
+    testImplementation(libs.sqlite.jdbc)
 }
