@@ -106,9 +106,12 @@ internal class HouseholdRouter(
             is RelayV2.StatsGet -> {
                 if (!store.isMember(deviceId)) {
                     out.reply(RelayV2.Error("not_member"))
+                } else if (!store.allowStatsGet(deviceId)) {
+                    out.reply(RelayV2.Error("rate_limited"))
                 } else {
                     out.subscribeStats()
-                    val blocks = store.statsSince(message.have)
+                    val page = store.statsSince(message.have)
+                    val blocks = page.blocks
                     // 1 通が大きくなりすぎないよう、文字数で分ける（最後が done）
                     val batches = ArrayList<List<xyz.mooma0750.wave.handoff.v2.StatsBlock>>()
                     var batch = ArrayList<xyz.mooma0750.wave.handoff.v2.StatsBlock>()
@@ -124,7 +127,7 @@ internal class HouseholdRouter(
                         chars += size
                     }
                     batches += batch
-                    batches.forEachIndexed { i, b -> out.reply(RelayV2.Stats(b, done = i == batches.lastIndex)) }
+                    batches.forEachIndexed { i, b -> out.reply(RelayV2.Stats(b, done = i == batches.lastIndex, more = page.more && i == batches.lastIndex)) }
                 }
             }
             is RelayV2.StatsPut ->

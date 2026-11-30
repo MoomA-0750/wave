@@ -251,6 +251,8 @@ sealed interface RelayV2 {
     data class Stats(
         val blocks: List<StatsBlock> = emptyList(),
         val done: Boolean = true,
+        /** 返事の上限で打ち切った（最後の通だけ true。端末は have を更新してもう一度 stats_get を送る）。 */
+        val more: Boolean = false,
     ) : RelayV2
 
     // --- 再生を始める・引き取る ---

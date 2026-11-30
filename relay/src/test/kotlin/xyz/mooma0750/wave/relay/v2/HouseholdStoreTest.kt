@@ -319,13 +319,13 @@ class HouseholdStoreTest {
         val older = verified(s.chainFrom(0).take(2))
         assertEquals(HouseholdStore.StatsResult.Rejected("stale_head"), statsPut(s, a, older, "2026-09", 0))
         // 差分: 持っている版と同じものは返さない
-        assertEquals(3, s.statsSince(emptyMap()).size)
-        assertEquals(listOf("2026-10.2", "2026-11"), s.statsSince(mapOf("${a.deviceId}/2026-11" to 1L, "${b.deviceId}/2026-11" to 1L)).map { it.month }.sorted())
-        assertEquals(1, s.statsSince(mapOf("${a.deviceId}/2026-11" to 2L, "${a.deviceId}/2026-10.2" to 1L)).size)
+        assertEquals(3, s.statsSince(emptyMap()).blocks.size)
+        assertEquals(listOf("2026-10.2", "2026-11"), s.statsSince(mapOf("${a.deviceId}/2026-11" to 1L, "${b.deviceId}/2026-11" to 1L)).blocks.map { it.month }.sorted())
+        assertEquals(1, s.statsSince(mapOf("${a.deviceId}/2026-11" to 2L, "${a.deviceId}/2026-10.2" to 1L)).blocks.size)
         s.close()
         val restarted = store()
-        assertEquals(3, restarted.statsSince(emptyMap()).size)
-        assertEquals(2L, restarted.statsSince(emptyMap()).single { it.deviceId == a.deviceId && it.month == "2026-11" }.version)
+        assertEquals(3, restarted.statsSince(emptyMap()).blocks.size)
+        assertEquals(2L, restarted.statsSince(emptyMap()).blocks.single { it.deviceId == a.deviceId && it.month == "2026-11" }.version)
     }
 
     @Test
@@ -345,5 +345,44 @@ class HouseholdStoreTest {
         assertEquals(HouseholdStore.StatsResult.Rejected("rate_limited"), statsPut(s, a, chain, "2026-02", 1))
         now += 61_000
         assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, a, chain, "2026-02", 1))
+    }
+
+    @Test
+    fun aDbLeftEmptyByAnInterruptedMigrationIsMigratedAgain() {
+        val (s, chain) = household()
+        val persisted = RelayDb.open(HouseholdStore.dbFileOf(file)).use { it.load().persisted }
+        val dir2 = Files.createTempDirectory("legacy").toFile()
+        val legacy = File(dir2, "household.json")
+        legacy.writeText(kotlinx.serialization.json.Json.encodeToString(Persisted.serializer(), persisted))
+        // 途中で落ちた移行: 空の DB（表だけ）が残っている
+        RelayDb.open(HouseholdStore.dbFileOf(legacy)).close()
+        val migrated = HouseholdStore(legacy, listOf(a.publicKeyB64), nowMs = { now })
+        assertEquals(s.storeId, migrated.storeId)
+        assertEquals(3, migrated.chainFrom(0).size)
+        assertEquals(chain.headSeq, 2L)
+    }
+
+    @Test
+    fun resetBeforeMigrationRenamesTheJsonSoItDoesNotComeBack() {
+        val dir2 = Files.createTempDirectory("legacy").toFile()
+        val legacy = File(dir2, "household.json")
+        legacy.writeText("{}")
+        assertEquals("household deleted", HouseholdStore.reset(legacy, null))
+        assertEquals(false, legacy.exists())
+    }
+
+    @Test
+    fun statsGetIsRateLimitedAndCutAtTheReplyCap() {
+        val s = HouseholdStore(File(dir, "gets.json"), listOf(a.publicKeyB64), nowMs = { now }, limits = HouseholdStore.StatsLimits(getsPerMinute = 2, maxGetChars = 8_000))
+        val genesis = MemberChain.genesis(a, a.keys)
+        s.createHousehold(a.deviceId, genesis)
+        val chain = verified(listOf(genesis))
+        for (m in listOf("2026-01", "2026-02", "2026-03")) assertIs<HouseholdStore.StatsResult.Ok>(statsPut(s, a, chain, m, 0, "y".repeat(3_000)))
+        val page = s.statsSince(emptyMap())
+        assertEquals(true, page.more)
+        assertEquals(1, page.blocks.size)
+        assertEquals(true, s.allowStatsGet(a.deviceId))
+        assertEquals(true, s.allowStatsGet(a.deviceId))
+        assertEquals(false, s.allowStatsGet(a.deviceId))
     }
 }

@@ -42,6 +42,10 @@ class HouseholdStore(
         val maxGroupChars: Long = 256L * 1024 * 1024,
         /** 端末ごとの 1 分あたりの書き込み回数。 */
         val ratePerMinute: Int = 60,
+        /** stats_get の端末ごとの 1 分あたりの回数。 */
+        val getsPerMinute: Int = 10,
+        /** stats_get 1 回の返事の暗号文の合計（文字）。 */
+        val maxGetChars: Long = 32L * 1024 * 1024,
     )
 
     private val statsWrites = HashMap<String, ArrayDeque<Long>>()
@@ -82,16 +86,13 @@ class HouseholdStore(
         // DB があるのに読めなければ起動を止める（storeId を作り直すと、全端末に「作り直された」と出る）
         val dbFile = dbFileOf(file)
         val legacy = if (file.name.endsWith(".json")) file else null
-        val fresh = !dbFile.exists()
         db = RelayDb.open(dbFile)
         try {
-            if (fresh) {
-                if (legacy != null && legacy.exists()) {
-                    val old = json.decodeFromString(Persisted.serializer(), legacy.readText())
-                    val hid = householdIdOf(old.chain)
-                    db.importAll(old, hid)
-                    Files.move(legacy.toPath(), File(legacy.path + ".migrated").toPath(), StandardCopyOption.REPLACE_EXISTING)
-                }
+            // 「DB がある」は storeId が入っていること（移行の途中で落ちた DB は、storeId が無いので移し直す）
+            if (db.storeId() == null && legacy != null && legacy.exists()) {
+                val old = json.decodeFromString(Persisted.serializer(), legacy.readText())
+                db.importAll(old, householdIdOf(old.chain))
+                Files.move(legacy.toPath(), File(legacy.path + ".migrated").toPath(), StandardCopyOption.REPLACE_EXISTING)
             } else if (legacy != null && legacy.exists()) {
                 System.err.println("relay: ${legacy.name} は無視します（${dbFile.name} が既にあります）")
             }
@@ -301,13 +302,40 @@ class HouseholdStore(
         ) : StatsResult
     }
 
-    /** 版が違う塊だけ（キーは `端末ID/月`）。まだ何も無ければ空。 */
+    private val statsGets = HashMap<String, ArrayDeque<Long>>()
+
+    /** stats_get の回数の上限（端末ごと・1 分あたり）。受けられるか。 */
     @Synchronized
-    fun statsSince(have: Map<String, Long>): List<StatsBlock> {
-        val hid = householdId ?: return emptyList()
-        return db.statsVersions(hid)
-            .filter { (device, month, version) -> have["$device/$month"] != version }
-            .mapNotNull { (device, month, _) -> db.statsBlock(hid, device, month)?.toBlock() }
+    fun allowStatsGet(sender: String): Boolean {
+        val now = nowMs()
+        val recent = statsGets.getOrPut(sender) { ArrayDeque() }
+        while (recent.isNotEmpty() && recent.first() <= now - 60_000) recent.removeFirst()
+        if (recent.size >= limits.getsPerMinute) return false
+        recent.addLast(now)
+        return true
+    }
+
+    class StatsPage(
+        val blocks: List<StatsBlock>,
+        /** 1 回の上限で打ち切った（端末は have を更新してもう一度頼む）。 */
+        val more: Boolean,
+    )
+
+    /** 版が違う塊だけ（キーは `端末ID/月`）。まだ何も無ければ空。暗号文の合計が上限を超える手前で打ち切る。 */
+    @Synchronized
+    fun statsSince(have: Map<String, Long>): StatsPage {
+        val hid = householdId ?: return StatsPage(emptyList(), false)
+        val out = ArrayList<StatsBlock>()
+        var chars = 0L
+        for ((device, month, version) in db.statsVersions(hid)) {
+            if (have["$device/$month"] == version) continue
+            val block = db.statsBlock(hid, device, month)?.toBlock() ?: continue
+            val size = block.doc.ciphertext.length.toLong()
+            if (out.isNotEmpty() && chars + size > limits.maxGetChars) return StatsPage(out, true)
+            out += block
+            chars += size
+        }
+        return StatsPage(out, false)
     }
 
     /** 自分の統計の塊を書く（ADR-0018）。グループのどの端末も、自分の塊にだけ書ける。版の CAS。 */
@@ -511,7 +539,14 @@ class HouseholdStore(
             householdId: String?,
         ): String {
             val dbFile = dbFileOf(file)
-            if (!dbFile.exists()) return "no household"
+            if (!dbFile.exists()) {
+                // 移行前の JSON だけがある: そのグループを消す（次の起動で戻らないよう改名する）
+                if (file.name.endsWith(".json") && file.exists()) {
+                    Files.move(file.toPath(), File(file.path + ".reset").toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    return "household deleted"
+                }
+                return "no household"
+            }
             RelayDb.open(dbFile).use { db ->
                 val ids = db.householdIds()
                 if (ids.isEmpty()) return "no household"

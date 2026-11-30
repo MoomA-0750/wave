@@ -13,10 +13,18 @@
 | `WAVE_RELAY_HOST` | 端末の設定（`wave.relayV2Host`）と同じホスト名とポート。署名の対象に入る |
 | `WAVE_RELAY_DATA` | グループのファイル（Docker のボリューム上）。v1 の登録ファイル（`registry.json`）は読めないので指さない |
 | `WAVE_RELAY_BOOTSTRAP_KEYS` | グループを作れる端末の署名公開鍵（base64url の SPKI）。グループが無い間は、この端末だけが接続できる |
+| `WAVE_RELAY_STATS_MAX_BLOCK` / `_MAX_GROUP` / `_RATE` | 統計の塊の上限（1 回の暗号文の文字数 90万・1 グループの合計 256MB・端末ごとの 1 分あたりの書き込み 60 回）。ADR-0018 |
 | `WAVE_RELAY_PORT` / `WAVE_RELAY_BIND` | 待ち受け。`tailscale serve` からだけ届くようにする |
 
 - グループのファイルがあるのに読めない・鎖を検証できないときは、起動を止める（`storeId` を作り直すと、全端末に「サーバーの状態が作り直されました」と出るため）
 - コンテナを再起動しても `storeId` は変わらない（ファイルに保存している）
+
+## 保存（SQLite、ADR-0018）
+
+- 保存は SQLite（WAL）。`WAVE_RELAY_DATA` が `.json` で終わるなら、同名の `.sqlite` が DB。起動時に DB に storeId が無く JSON があれば、1 回だけ全部を移し、JSON を `.json.migrated` に改名する（storeId は同じ）。途中で落ちても storeId が無いので次の起動で移し直す
+- DB のファイルは `-wal`・`-shm` と 3 つで 1 組。消す・動かすときは 3 つまとめる。バックアップは `sqlite3 <db> ".backup <file>"`（ファイルのコピーは使わない）
+- sqlite-jdbc のネイティブ部品は `-Dorg.sqlite.tmpdir=/data/tmp`（compose の `JAVA_OPTS`）に書く。/tmp の mmap で落ちた経緯のため
+- 複数のグループの行がある DB は起動しない（実行時に複数を扱うのは未実装）
 
 ## グループを消して作り直す（決定 L-13）
 
@@ -29,7 +37,7 @@
 
 1. 中継 v2 のコンテナを止める
 2. 新しくグループを作る端末の署名公開鍵に、`WAVE_RELAY_BOOTSTRAP_KEYS` を替える（入れ直した端末なら、アプリの debug の `connect_info` で書き出した値）
-3. グループを消す: `WAVE_RELAY_PROTOCOL=v2 WAVE_RELAY_DATA=<グループのファイル> relay household-reset`
+3. グループを消す: `WAVE_RELAY_PROTOCOL=v2 WAVE_RELAY_DATA=<グループのファイル> relay household-reset [グループ ID]`（グループが 1 つなら ID は省ける。storeId も消えるので、次の起動で新しい ID になる。必ず中継を止めてから）
 4. コンテナを起動する
 5. 起動時の設定の鍵の端末でグループを作り、ほかの端末を QR と6桁で加え直す
 
