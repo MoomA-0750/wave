@@ -114,7 +114,7 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 
 ### 11-30 夜: Spotify 移行の書き込み区分・交換形式・統計の全消去
 
-- 書き込む区分（Windows）: 出どころ（一致[自動]・Claude で確認・手で選んだ・要確認・読み込んだもの）をチェックで選び、個別は「外す」。確認画面に区分ごとの件数・種類別（プレイリストの曲・高評価・アルバム・アーティスト）の要約を出し、本人が「書き込む」を押した計画だけを書く（`SpotifyTransfer.WriteAsync(plan, origins)`。DEBUG の `transfer-write` も確認画面を出すだけ）。結果は `WriteLog`（区分つき）に記録し、完了画面に区分ごとに出す。既定は「自動・確信度が高い（点 0.85 以上）」と「手で選んだもの」だけ（本人の指示 11-30。確信度が低い一致［AutoLow］・Claude・要確認・読み込みは本人が区分ごとに足す。根拠は decisions.md の 11-30 夜、境目は `TransferOrigins.HighConfidence`）。YouTube Music への実書き込みは**していない**
+- 書き込む区分（Windows）: 出どころ（一致[自動]・Claude で確認・手で選んだ・要確認・読み込んだもの）をチェックで選び、個別は「外す」。確認画面に区分ごとの件数・種類別（プレイリストの曲・高評価・アルバム・アーティスト）の要約を出し、本人が「書き込む」を押した計画だけを書く（`SpotifyTransfer.WriteAsync(plan, origins)`。DEBUG の `transfer-write` も確認画面を出すだけ）。結果は `WriteLog`（区分つき）に記録し、完了画面に区分ごとに出す。既定は「自動・確信度が高い（点 0.85 以上）」と「手で選んだもの」だけ（本人の指示 11-30。確信度が低い一致［AutoLow］・Claude・要確認・読み込みは本人が区分ごとに足す。根拠は decisions.md の 11-30 夜、境目は `TransferOrigins.HighConfidence`。境目 0.85 は本人が了承済み）。YouTube Music への実書き込みは**していない**
 - 交換形式 `wave-transfer-matches` 版 1: `TransferExchange.Export/Import`、見直しの「突き合わせ結果を書き出す／読み込む」、開発用 `transfer-export <path>`・`transfer-import <path>`。スキーマ・`spotify-transfer.json` との対応は `docs/transfer-exchange-design.md`（change-reviewer の指摘は §8 に反映）。読み込んだ結果は既定で書かず統計にも使わない
 - テスト: Core 361 件通過（to-fu）。実データ 7933 件の書き出しを確認（自動 7573・Claude 5・手 30・要確認 325）、確認画面のスクショ確認。書き込みボタンは押していない
 - 統計の全消去: Windows・Android・Linux・Mac・iPhone の設定に入れた（Windows・Android に聴いた記録の入切も）。Android は compile・M3E 検査、Mac/iPhone は swift build・iPhone 向けコンパイル、Linux は cargo check を通した。画面の実操作は未確認
