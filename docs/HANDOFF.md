@@ -141,6 +141,13 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 - appshelf（11-30 12:5x、commit 86d46059）: Android・時計・iOS・macOS・Windows・Linux x86_64 を載せた（Linux aarch64 は ssh が通らず未）
 - 未実装（全 OS 共通の穴）: Android は中継を画面が前面の間だけつなぐので、裏で聴いた分は次に開いたときに書く
 
+### 11-30 夜: オフライン時の再生・ダウンロードの取りこぼし（本人の不具合報告。経緯は decisions.md 2026-11-30）
+
+- 直した（commit f05194b6・以降）: Android の通信判定に VALIDATED、通信の失敗で取った曲へ進む、通信が無いときは取ってあるページを通信せず出す、起動直後の目録、1曲の失敗が後ろを止めない（`DownloadPlan.next`）、空の読み直し・一部失敗の選び直しで消さない（Android・Windows・Mac・Linux）、通信が無いとき再生ボタンが中継を待たない（Android・Windows・Mac）。core 試験・Android 単体試験・Mac/Windows のビルドは通過。
+- **実機の通しの確認（ネットワーク遮断）は未**: Fold 7 は無線 adb なので、遮断で adb が切れる。本人が機内モード・外へ出られない Wi-Fi で、取った曲の再生・取ったプレイリスト/アルバムのページ・通知の再生ボタンを確かめる。ログの見分け: `playback error ... reason=Network` の後に `offline skip`、`connect-v2 play button waited outcome=Unreachable` が出なくなること。
+- 残り: ジャケットの端末保存（原因 C）、Mac/iPhone の NWPath 判定、Linux の再生ボタン（connect.rs）と「取っていない曲を飛ばす」。
+- appshelf に載せた（下の注意を参照。結果は shelf のログ）。push はしていない（夜間モード。朝の確認一覧）。
+
 ## 次のセッションが最初にやること（11-30 時点）
 
 1. push は本人の決まりで止まる理由にしない（5a6dc1e5 まで 11-30 に push 済み。以降の commit は区切りで push してよい）
