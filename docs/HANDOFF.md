@@ -1,6 +1,6 @@
 # 引き継ぎ（今の状態）
 
-更新: 2026-11-30（統計・履歴の統合を Windows に入れ、Mac/iPhone・Android・Linux へ移し、Linux の QML 版を捨てた後。ios-app に未 push の commit が 25 件ある。最新 9fcb922d）（ブランチ ios-app）
+更新: 2026-11-30 夜（Spotify 移行の書き込み区分の選択・交換形式・統計の全消去を入れた後。ios-app に未 push の commit が約 35 件ある）（ブランチ ios-app）
 
 ## 目的
 
@@ -112,11 +112,20 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 - 無い・未実装: 統計の全消去・中継への同期（ADR-0018 の次の段階）。Spotify 移行の突き合わせ結果の取り込みは Windows だけ（他の OS に移行機能が無い）。Android の「前の曲の音が残る」はコード上の確認のみで直していない。統計の曲の行は Mac でも 1 回押すと再生する。
 - 次: 各 OS の画面を触って確かめる（本人）、統計のログの保存を SQLite 等へ（Windows は JSON 30MB を毎回書き直す）、中継の SQLite 化と `stats_*` 同期。
 
+### 11-30 夜: Spotify 移行の書き込み区分・交換形式・統計の全消去
+
+- 書き込む区分（Windows）: 出どころ（一致[自動]・Claude で確認・手で選んだ・要確認・読み込んだもの）をチェックで選び、個別は「外す」。確認画面に区分ごとの件数・種類別（プレイリストの曲・高評価・アルバム・アーティスト）の要約を出し、本人が「書き込む」を押した計画だけを書く（`SpotifyTransfer.WriteAsync(plan, origins)`。DEBUG の `transfer-write` も確認画面を出すだけ）。結果は `WriteLog`（区分つき）に記録し、完了画面に区分ごとに出す。既定は要確認を書かない（仮決定。確認一覧にある）。YouTube Music への実書き込みは**していない**
+- 交換形式 `wave-transfer-matches` 版 1: `TransferExchange.Export/Import`、見直しの「突き合わせ結果を書き出す／読み込む」、開発用 `transfer-export <path>`・`transfer-import <path>`。スキーマ・`spotify-transfer.json` との対応は `docs/transfer-exchange-design.md`（change-reviewer の指摘は §8 に反映）。読み込んだ結果は既定で書かず統計にも使わない
+- テスト: Core 361 件通過（to-fu）。実データ 7933 件の書き出しを確認（自動 7573・Claude 5・手 30・要確認 325）、確認画面のスクショ確認。書き込みボタンは押していない
+- 統計の全消去: Windows・Android・Linux・Mac・iPhone の設定に入れた（Windows・Android に聴いた記録の入切も）。Android は compile・M3E 検査、Mac/iPhone は swift build・iPhone 向けコンパイル、Linux は cargo check を通した。画面の実操作は未確認
+- Android「前の曲の音が残る」: ExoPlayer はエラー時に IDLE になり前の音を保持しないので、コード上は直す所が無いと再確認（実機未確認）
+- 残り: 他の OS に書き込み区分・交換形式（Windows だけに移行機能がある）、中継の SQLite 化と `stats_*` 同期、listens.json の SQLite 化
+
 ## 次のセッションが最初にやること（11-30 時点）
 
 1. 本人が push を許したら `git push origin ios-app`（25 件、未 push。許すまで push しない）
 2. 本人が各 OS の統計ページ・取り込み窓・ソース切替・play_songs の確認を触って出した不具合を直す（画面の実操作は Windows 以外ほぼ未確認）
-3. 残りの機能: 統計の全消去の UI、中継の SQLite 化と `stats_*` 同期（ADR-0018 の 2・3）、Windows の listens.json（約 30MB）を追記・SQLite 形式へ
+3. 残りの機能: 中継の SQLite 化と `stats_*` 同期（ADR-0018 の 2・3）、Windows の listens.json（約 30MB）を追記・SQLite 形式へ
 4. 新しい版を作ったら appshelf に載せる
 
 ## 次にやること（Spotify から移す・AI 識別。再生画面の要望と並行）
