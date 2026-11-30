@@ -18,6 +18,7 @@ public sealed partial class SettingsPage : Page
         ReleaseSwitch.IsOn = AppServices.Settings.ReleaseNotices;
         OriginalTitlesSwitch.IsOn = AppServices.Settings.OriginalTitles;
         KeepPlayingSwitch.IsOn = AppServices.Settings.KeepPlayingWhenClosed;
+        RecordListensSwitch.IsOn = AppServices.Settings.RecordListens;
         DiscordSwitch.IsOn = AppServices.Settings.DiscordPresence;
         DiscordIdBox.Text = AppServices.Settings.DiscordClientId ?? "";
         DiscordStateText.Text = DiscordState();
@@ -185,6 +186,30 @@ public sealed partial class SettingsPage : Page
         if (AppServices.Settings.KeepPlayingWhenClosed == KeepPlayingSwitch.IsOn) return;
         AppServices.Settings.KeepPlayingWhenClosed = KeepPlayingSwitch.IsOn;
         AppServices.Settings.Save();
+    }
+
+    private void OnRecordListensToggled(object sender, RoutedEventArgs e)
+    {
+        if (AppServices.Settings.RecordListens == RecordListensSwitch.IsOn) return;
+        AppServices.Settings.RecordListens = RecordListensSwitch.IsOn;
+        AppServices.Settings.Save();
+    }
+
+    /// <summary>聴取ログを全部消す（元に戻せないので、確かめてから）。</summary>
+    private async void OnEraseStats(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = L.T("統計を全消去しますか？", "Erase all stats?"),
+            Content = L.T("この端末の聴取ログをすべて消します。元に戻せません。Spotify・YouTube Music から取り込んだ履歴も消えます（取り込み元のファイルは残るので、取り込み直せます）", "This deletes the whole listening log on this device, including history imported from Spotify or YouTube Music (the source files stay, so you can import again). This can't be undone"),
+            PrimaryButtonText = L.T("全消去", "Erase"),
+            CloseButtonText = L.T("キャンセル", "Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        AppServices.Listens.Clear();
+        AppPaths.Log("stats erased");
     }
 
     private void OnOriginalTitlesToggled(object sender, RoutedEventArgs e)

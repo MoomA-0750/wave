@@ -132,6 +132,28 @@ fun SettingsScreen(
                     },
                 )
             }
+            item {
+                var confirmErase by remember { mutableStateOf(false) }
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_erase_stats_title)) },
+                    supportingContent = { Text(stringResource(R.string.settings_erase_stats_summary)) },
+                    trailingContent = { OutlinedButton(onClick = { confirmErase = true }) { Text(stringResource(R.string.settings_erase_stats_button)) } },
+                )
+                if (confirmErase) {
+                    AlertDialog(
+                        onDismissRequest = { confirmErase = false },
+                        title = { Text(stringResource(R.string.settings_erase_stats_confirm_title)) },
+                        text = { Text(stringResource(R.string.settings_erase_stats_confirm_body)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                confirmErase = false
+                                container.appScope.launch { container.listens.clear() }
+                            }) { Text(stringResource(R.string.settings_erase_stats_button)) }
+                        },
+                        dismissButton = { TextButton(onClick = { confirmErase = false }) { Text(stringResource(R.string.settings_cancel)) } },
+                    )
+                }
+            }
             item { AiSettingsSection(container.settings) }
             item { PlayerOverlaySetting(container) }
             item {

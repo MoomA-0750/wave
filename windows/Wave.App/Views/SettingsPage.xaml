@@ -166,6 +166,32 @@
                 <ToggleSwitch x:Name="KeepPlayingSwitch" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Toggled="OnKeepPlayingToggled" />
             </Grid>
 
+            <Grid ColumnSpacing="12" Padding="{StaticResource KasanePadding4}" CornerRadius="{StaticResource WaveCardCornerRadius}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{x:Bind app:L.T('聴いた記録を残す', 'Keep a listening history')}" />
+                    <TextBlock Text="{x:Bind app:L.T('統計のために、この端末で聴いた曲を端末の中に記録します。切ると、これから聴く曲を記録しません（今までの記録は残ります）', 'Records the songs you listen to on this device, for Stats. Turn it off to stop recording from now on (what is already recorded stays)')}" Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" MaxLines="3" />
+                </StackPanel>
+                <ToggleSwitch x:Name="RecordListensSwitch" Grid.Column="1" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Toggled="OnRecordListensToggled" />
+            </Grid>
+
+            <Grid ColumnSpacing="12" Padding="{StaticResource KasanePadding4}" CornerRadius="{StaticResource WaveCardCornerRadius}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{x:Bind app:L.T('統計を全消去', 'Erase all stats')}" />
+                    <TextBlock Text="{x:Bind app:L.T('この端末に記録した聴取ログをすべて消します。元に戻せません', 'Deletes the whole listening log recorded on this device. This can^'t be undone')}" Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" MaxLines="3" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="{x:Bind app:L.T('全消去…', 'Erase…')}" Click="OnEraseStats" />
+            </Grid>
+
             <TextBlock Text="{x:Bind app:L.T('このアプリについて', 'About')}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,4" />
             <StackPanel Padding="{StaticResource KasanePadding4}" CornerRadius="{StaticResource WaveCardCornerRadius}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Spacing="{StaticResource KasaneSpace1}">

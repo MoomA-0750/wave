@@ -61,4 +61,9 @@
     <string name="stats_menu">その他</string>
     <string name="settings_record_listens_title">聴いた記録を統計のために残す</string>
     <string name="settings_record_listens_summary">この端末で聴いた曲（30秒、短い曲は半分）を統計用に残します。オフにすると記録しません</string>
+    <string name="settings_erase_stats_title">統計を全消去</string>
+    <string name="settings_erase_stats_summary">この端末に記録した聴取ログをすべて消します。元に戻せません</string>
+    <string name="settings_erase_stats_button">全消去</string>
+    <string name="settings_erase_stats_confirm_title">統計を全消去しますか？</string>
+    <string name="settings_erase_stats_confirm_body">この端末の聴取ログをすべて消します。Spotify・YouTube Music から取り込んだ履歴も消えます。元に戻せません</string>
 </resources>
