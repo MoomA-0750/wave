@@ -1,6 +1,6 @@
 # 引き継ぎ（今の状態）
 
-更新: 2026-11-30 夜（書き込みの既定を絞った後。ios-app は 5a6dc1e5 まで push 済み、その後の commit が 1 件）（ブランチ ios-app）
+更新: 2026-11-30 夜（他の OS の統計の同期を入れた後。ios-app は 5a6dc1e5 まで push 済み、その後の commit は区切りで push）（ブランチ ios-app）
 
 ## 目的
 
@@ -131,11 +131,18 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 - 未実装（次）: Mac/iPhone・Android・Linux の StatsSync と聴取ログの保存形式（今は jsonl の追記。同期の塊の形は `StatsBody`＝`{v, month, entries[]}`、`Chunk`・版・置き換えの決まりは StatsSync.cs と設計メモ）、`kotlin.json`/`csharp.json` の互換データに stats を足す、複数グループの実行時の扱い・招待・IP ごとの回数、外した端末の塊の削除、古い月の集計への畳み込み
 - 注意: 中継のメッセージは Kotlin（handoff-protocol）・C#（RelayV2.cs）にだけ stats がある。Swift（RelayV2.swift）は未
 
+### 11-30 夜: 他の OS の統計の同期（StatsSync）と互換データ（セッション 9c51c3）
+
+- Mac/iPhone（870af116）・Android（9e4a662a・c1eae856）・Linux（bc6dba3a）に、聴取ログの SQLite 化（`listens`・`remote_listens`・`sync_state`・`meta`。jsonl は初回に移して `.migrated`）と StatsSync（Windows と同じ決まり）を入れた。設定に「聴取ログをほかの端末と同期」（既定は入）。全消去は空の塊で版を進める
+- 互換: `kotlin.json`・`csharp.json` に stats の命令 10 種と stats の doc を足し、C#（377）・Kotlin・Swift（InteropTests 9）・Rust（interop 8）が互いの成果物を開ける（ce5f70ed）。C# StatsSync の conflict（latest 無し）で書き直しを積まない不具合も直した
+- 試験: Mac `swift test` 341＋iPhone 向けコンパイル、Android `:handoff-protocol:desktopTest` 66・`:relay:test` 88（StatsSyncSimulationTest は本物の HouseholdStore で 2 端末）・`:core:desktopTest` 344・`testPhoneDebugUnitTest` 115・m3e 検査、Linux `cargo test --workspace` 通過。**実際の中継への接続と、設定・統計ページの実操作は未確認**（本番の中継は未入れ替え）
+- 未実装（全 OS 共通の穴）: アプリ終了前の書き出し（30 秒以内に閉じると次の起動後に書く）、他端末の塊が届いたとき統計ページを開き直すまで更新しない（Mac・Linux。Android は読み直すコードあり）、Android は中継を画面が前面の間だけつなぐので、裏で聴いた分は次に開いたときに書く
+
 ## 次のセッションが最初にやること（11-30 時点）
 
 1. push は本人の決まりで止まる理由にしない（5a6dc1e5 まで 11-30 に push 済み。以降の commit は区切りで push してよい）
 2. 中継の入れ替えを本人が決めたら実施（確認一覧。入れ替え後に Windows の同期を実中継で確かめる: wave.log と `listens.db` の `sync_state`）
-3. 他の OS（Mac/iPhone・Android・Linux）の StatsSync と聴取ログの保存形式。仕様は `docs/relay-sqlite-stats-design.md` と `Wave.Core/Connect/StatsSync.cs`。Swift の RelayV2 に stats を足し、互換データ（kotlin.json/csharp.json）にも足す
+3. （済み 11-30 夜）他の OS の StatsSync・互換データ。次は上の「未実装（全 OS 共通の穴）」と、中継を入れ替えた後の実接続での確認
 4. 本人が各 OS の統計ページ・設定スイッチ・取り込み窓・ソース切替・play_songs を触って出した不具合を直す
 5. 新しい版を作ったら appshelf に載せる（Windows は 11-30 に載せ済み）
 
