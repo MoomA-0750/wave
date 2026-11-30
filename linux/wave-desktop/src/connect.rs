@@ -112,6 +112,8 @@ struct Shared {
     events: RefCell<Vec<ClientEvent>>,
     /// ほかの端末に「ここで再生」を頼まれた（止められた知らせを抑えるのに使う）。
     transfer_requested_at: Cell<Option<Instant>>,
+    /// ほかの端末の聴取ログの塊が手元に入った印（次の 1 秒の tick で統計の画面へ知らせる）。
+    stats_remote: Cell<bool>,
 }
 
 struct GtkEffects {
@@ -219,8 +221,9 @@ impl Effects for GtkEffects {
     }
 
     fn stats_changed(&self) {
-        // ほかの端末の聴取ログが手元に入った（統計は開くたびに読み直す）。種類だけ残す
+        // ほかの端末の聴取ログが手元に入った。種類だけ残し、開いている統計の画面へは tick で知らせる
         eprintln!("connect-v2 stats changed");
+        self.shared.stats_remote.set(true);
     }
 
     fn volume(&self, volume_percent: i32) -> bool {
@@ -243,6 +246,8 @@ pub struct Connect {
     status: Cell<RelayStatus>,
     names: RefCell<Names>,
     listeners: RefCell<Vec<Box<dyn Fn()>>>,
+    /// 統計の画面（ほかの端末の聴取ログが届いたら読み直す）。false を返したら外す。
+    stats_listeners: RefCell<Vec<Box<dyn Fn() -> bool>>>,
     notices: Notices,
     pairing: RefCell<PairingView>,
     /// 今の加入の手順の番号（取り下げたら古い手順は止まる）。
@@ -286,6 +291,7 @@ impl Connect {
             tag: RefCell::default(),
             events: RefCell::default(),
             transfer_requested_at: Cell::default(),
+            stats_remote: Cell::default(),
         });
         let endpoint = relay_url.as_deref().and_then(RelayEndpoint::parse);
         let (device, unreadable) = if endpoint.is_some() { load_or_create_device().await } else { (None, false) };
@@ -309,6 +315,7 @@ impl Connect {
             status: Cell::new(RelayStatus::Disconnected),
             names: RefCell::new(read_json(&data_path("connect-v2-names.json")).unwrap_or_default()),
             listeners: RefCell::default(),
+            stats_listeners: RefCell::default(),
             notices: RefCell::default(),
             pairing: RefCell::new(PairingView::Idle),
             pairing_epoch: Cell::new(0),
@@ -400,6 +407,26 @@ impl Connect {
 
     pub fn on_change(&self, listener: impl Fn() + 'static) {
         self.listeners.borrow_mut().push(Box::new(listener));
+    }
+
+    /// ほかの端末の聴取ログが届いたときに呼ぶ（統計の画面用）。false を返すと外れる。
+    pub fn on_stats_changed(&self, listener: impl Fn() -> bool + 'static) {
+        self.stats_listeners.borrow_mut().push(Box::new(listener));
+    }
+
+    /// 統計の画面へ知らせる（外れたものは捨てる）。
+    fn notify_stats_changed(&self) {
+        let mut listeners = std::mem::take(&mut *self.stats_listeners.borrow_mut());
+        listeners.retain(|l| l());
+        let mut slot = self.stats_listeners.borrow_mut();
+        listeners.append(&mut slot);
+        *slot = listeners;
+    }
+
+    /// アプリを閉じる前に、聴取ログのまとめ書きを待たずに書く。送りきるまで少しだけ待つ。
+    pub fn flush_stats_for_exit(self: &Rc<Self>) {
+        self.with_client(ConnectClient::stats_flush_now);
+        std::thread::sleep(Duration::from_millis(300));
     }
 
     /// 知らせ（トースト）。
@@ -706,6 +733,9 @@ impl Connect {
             self.with_client(ConnectClient::stats_notify_changed);
         }
         self.with_client(ConnectClient::stats_tick);
+        if self.shared.stats_remote.replace(false) {
+            self.notify_stats_changed();
+        }
         self.changed();
     }
 

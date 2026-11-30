@@ -99,6 +99,20 @@ final class StatsSyncTests: XCTestCase {
         XCTAssertEqual(0, puts, "包み直す必要の無い塊を書き直している")
     }
 
+    /// アプリを閉じる前の flush: まとめ書きの待ちを待たずに書き、受け側は onRemote で統計の画面へ知らせられる。
+    func testFlushBeforeExitWritesWithoutWaitingAndNotifiesTheOtherDevice() throws {
+        try setUpHousehold()
+        a.listens!.importEntries([entry("a1", nov)])
+        try relay.run()
+        XCTAssertTrue(relay.statsBlocks.isEmpty, "待ちの間は書かない")
+        let before = b.remoteStatsCount
+        try a.client.stats!.flush()
+        try relay.run()
+        XCTAssertFalse(relay.statsBlocks.isEmpty, "flush で待たずに書く")
+        XCTAssertEqual(["a1"], ids(b))
+        XCTAssertGreaterThan(b.remoteStatsCount, before, "ほかの端末の塊が届いたら onRemote が呼ばれる")
+    }
+
     func testReplaceAndEraseReachTheOtherDevice() throws {
         try setUpHousehold()
         a.listens!.importEntries([entry("a1", nov), entry("a3", nov + 5000), entry("a2", oct)])

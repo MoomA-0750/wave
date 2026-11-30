@@ -335,6 +335,7 @@ public sealed class ConnectService
         client.AttachStats(AppServices.Listens.Db, () => AppServices.Settings.RecordListens && AppServices.Settings.SyncListens);
         AppServices.Listens.Changed -= OnListensChanged;
         AppServices.Listens.Changed += OnListensChanged;
+        if (client.Stats is { } stats) stats.RemoteChanged += () => StatsRemoteChanged?.Invoke();
         // 新しい ConnectClient は手元のライブラリを知らないので、今のものを渡す（つながって中継の版を知ってから書く）
         PublishLibrary(AppServices.FeedLibrary.State);
         RefreshInfo();
@@ -353,6 +354,28 @@ public sealed class ConnectService
 
     /// <summary>登録・外した印の変化はすぐ、聴いたところだけの変化は30秒に1回まで書く（作業スレッドで呼ぶ）。</summary>
     private void OnListensChanged() => Post(() => client?.Stats?.NotifyChanged());
+
+    /// <summary>ほかの端末の聴取ログの塊が手元に入った（作業スレッドで呼ばれる。統計ページが読み直す）。</summary>
+    public event Action? StatsRemoteChanged;
+
+    /// <summary>アプリを閉じる前に、聴取ログのまとめ書きを待たずに書く。送りきるまで少し（最大 1.5 秒）待つ。</summary>
+    public void FlushStatsForExit()
+    {
+        if (work.IsAddingCompleted) return;
+        using var done = new ManualResetEventSlim();
+        Post(() =>
+        {
+            try
+            {
+                client?.Stats?.Flush();
+            }
+            finally
+            {
+                done.Set();
+            }
+        });
+        done.Wait(1_500);
+    }
 
     private void OnFeedLibraryChanged()
     {

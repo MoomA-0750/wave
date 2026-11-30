@@ -46,15 +46,34 @@ public sealed partial class StatsPage : Page
         ToPicker.Date = new DateTimeOffset(customTo.ToDateTime(TimeOnly.MinValue));
         settingPickers = false;
         Render();
-        Unloaded += (_, _) => AppServices.Player.PropertyChanged -= OnPlayerChanged;
+        Unloaded += (_, _) =>
+        {
+            AppServices.Player.PropertyChanged -= OnPlayerChanged;
+            AppServices.Connect.StatsRemoteChanged -= OnRemoteStats;
+        };
         Loaded += async (_, _) =>
         {
             AppServices.Player.PropertyChanged -= OnPlayerChanged;
             AppServices.Player.PropertyChanged += OnPlayerChanged;
+            AppServices.Connect.StatsRemoteChanged -= OnRemoteStats;
+            AppServices.Connect.StatsRemoteChanged += OnRemoteStats;
             HookScroll();
             await ImportHistoryAsync();
         };
     }
+
+    /// <summary>ほかの端末の聴取ログが届いた: 開いたままの統計を読み直す（1 秒にまとめる。届くたびに作り直さない）。</summary>
+    private void OnRemoteStats()
+    {
+        if (Interlocked.Exchange(ref remoteRender, 1) == 1) return;
+        _ = Task.Delay(1_000).ContinueWith(_ => DispatcherQueue.TryEnqueue(() =>
+        {
+            Interlocked.Exchange(ref remoteRender, 0);
+            Render();
+        }));
+    }
+
+    private int remoteRender;
 
     /// <summary>今鳴っている曲の印（行の左の再生中マークと題名の色）を、曲が替わるたびに付け直す。</summary>
     private void OnPlayerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

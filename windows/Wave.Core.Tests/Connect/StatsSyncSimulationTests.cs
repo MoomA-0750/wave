@@ -84,6 +84,23 @@ public sealed class StatsSyncSimulationTests : IDisposable
         Assert.Empty(dbB.Entries);
     }
 
+    /// <summary>アプリを閉じる前の Flush: まとめ書きの待ちを待たずに書き、受け側は RemoteChanged で統計の画面へ知らせられる。</summary>
+    [Fact]
+    public void FlushBeforeExitWritesWithoutWaitingAndNotifiesTheOtherDevice()
+    {
+        SetUp();
+        var remoteChanges = 0;
+        b.Client.Stats!.RemoteChanged += () => remoteChanges++;
+        dbA.Add(Entry("a1", "devA", now));
+        a.Client.Stats!.NotifyChanged();
+        relay.Run();
+        Assert.Empty(dbB.Entries);
+        a.Client.Stats!.Flush();
+        relay.Run();
+        Assert.Equal(["a1"], dbB.Entries.Select(e => e.Id).ToArray());
+        Assert.True(remoteChanges > 0);
+    }
+
     [Fact]
     public void AnOfflineDeviceCatchesUpAndSeesAnotherDevicesBlocksOnConnect()
     {

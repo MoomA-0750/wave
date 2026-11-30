@@ -55,6 +55,9 @@ final class ConnectService {
 
     @ObservationIgnored private let player: PlayerService
     @ObservationIgnored private var worker: ConnectWorker?
+
+    /// アプリを閉じる・裏へ回る前に、聴取ログのまとめ書きを待たずに書く。
+    func flushStatsForExit() { worker?.flushStatsForExit() }
     @ObservationIgnored private var lastSignificant: SignificantKey?
     @ObservationIgnored private var cursorTimer: Debouncer?
     @ObservationIgnored private var queueTimer: Debouncer?
@@ -792,6 +795,15 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
 
     // MARK: 作業の列
 
+    /// ほかの端末の聴取ログの塊が手元に入った（統計のページが読み直す）。
+    static let statsRemoteChanged = Notification.Name("WaveStatsRemoteChanged")
+
+    /// アプリを閉じる・裏へ回る前に、聴取ログのまとめ書きを待たずに書く。送りきるまで少しだけ待つ。
+    func flushStatsForExit() {
+        queue.sync { try? client?.stats?.flush() }
+        Thread.sleep(forTimeInterval: 0.3)
+    }
+
     func post(_ action: @escaping () throws -> Void) {
         queue.async {
             do {
@@ -896,7 +908,11 @@ final class ConnectWorker: ConnectClientEffects, @unchecked Sendable {
         // 聴取ログの同期（ADR-0018）。記録が変わったら、作業の列でまとめ書きの時計を進める
         client?.enableStats(
             storage: listens, enabled: { [syncListens] in syncListens.current },
-            onRemote: { AppPaths.log("connect-v2 stats remote changed") })
+            onRemote: {
+                AppPaths.log("connect-v2 stats remote changed")
+                // 開いている統計のページが読み直す
+                DispatchQueue.main.async { NotificationCenter.default.post(name: ConnectWorker.statsRemoteChanged, object: nil) }
+            })
         listens.onChange = { [weak self] in self?.post { self?.client?.stats?.notifyChanged() } }
         loaded.set(true)
         seenGeneration = tube.generation

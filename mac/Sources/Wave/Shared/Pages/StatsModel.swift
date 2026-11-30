@@ -106,6 +106,18 @@ final class StatsModel {
 
     // MARK: 作り直し
 
+    private var remoteRebuild: Task<Void, Never>?
+
+    /// ほかの端末の聴取ログが届いた。1 秒にまとめて読み直す（届くたびに作り直さない）。
+    func remoteChanged() {
+        guard remoteRebuild == nil else { return }
+        remoteRebuild = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            remoteRebuild = nil
+            rebuild()
+        }
+    }
+
     /// 記録を読み直して、集計・よく聴く曲・履歴の先頭を作り直す。
     func rebuild() {
         version += 1

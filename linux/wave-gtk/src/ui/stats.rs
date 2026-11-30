@@ -291,6 +291,17 @@ pub fn page(app: &Rc<App>) -> adw::NavigationPage {
         move |_, row| stats.play_from(&stats.history, row.index().max(0) as usize)
     });
     stats.render();
+    // ほかの端末の聴取ログが届いたら、開いている統計を読み直す（画面が無くなったら外れる）
+    {
+        let weak = Rc::downgrade(&stats);
+        app.connect.on_stats_changed(move || match weak.upgrade() {
+            Some(stats) => {
+                stats.render();
+                true
+            }
+            None => false,
+        });
+    }
     // 開いたときにも YouTube Music の履歴を取り込む（裏でも定期的に取り込んでいる）
     {
         let stats = stats.clone();

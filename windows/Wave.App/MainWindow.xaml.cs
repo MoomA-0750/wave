@@ -88,6 +88,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             Player.SaveQueue();
+            AppServices.Connect?.FlushStatsForExit();
             AppServices.StopLocalApi();
         };
         ExtendsContentIntoTitleBar = true;

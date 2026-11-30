@@ -15,6 +15,7 @@ struct StatsPageView: View {
             }
             .padding(EdgeInsets(top: Kasane.Space.s8, leading: Kasane.Space.s6, bottom: Kasane.Space.s8, trailing: Kasane.Space.s6))
         }
+        .onReceive(NotificationCenter.default.publisher(for: ConnectWorker.statsRemoteChanged)) { _ in model.remoteChanged() }
         .task {
             model.rebuild()
             // 開いたときにも YouTube Music の履歴を取り込む（裏でも数時間おきに取り込んでいる）

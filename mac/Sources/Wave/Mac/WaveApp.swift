@@ -55,7 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         // 閉じるときに、キューと位置を書いておく（次の起動で戻す）
-        MainActor.assumeIsolated { AppServices.player.saveQueue() }
+        MainActor.assumeIsolated {
+            AppServices.player.saveQueue()
+            AppServices.connect?.flushStatsForExit()
+        }
     }
 
     /// 設定「窓を閉じても再生を続ける」がオンなら、最後の窓を閉じてもアプリを終了しない（Dock・メニューバーの小窓から戻せる）。

@@ -137,13 +137,14 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 - 互換: `kotlin.json`・`csharp.json` に stats の命令 10 種と stats の doc を足し、C#（377）・Kotlin・Swift（InteropTests 9）・Rust（interop 8）が互いの成果物を開ける（ce5f70ed）。C# StatsSync の conflict（latest 無し）で書き直しを積まない不具合も直した
 - 試験: Mac `swift test` 341＋iPhone 向けコンパイル、Android `:handoff-protocol:desktopTest` 66・`:relay:test` 88（StatsSyncSimulationTest は本物の HouseholdStore で 2 端末）・`:core:desktopTest` 344・`testPhoneDebugUnitTest` 115・m3e 検査、Linux `cargo test --workspace` 通過。**実際の中継への接続と、設定・統計ページの実操作は未確認**（本番の中継は未入れ替え）
 - appshelf: Android・時計・Linux x86_64・macOS・iOS は 20261130-12xx（11-30 夜、commit 3ee0806d）、Windows は 20261130-124617 に載せた（Linux aarch64 は ssh が通らず未）
-- 未実装（全 OS 共通の穴）: アプリ終了前の書き出し（30 秒以内に閉じると次の起動後に書く）、他端末の塊が届いたとき統計ページを開き直すまで更新しない（Mac・Linux。Android は読み直すコードあり）、Android は中継を画面が前面の間だけつなぐので、裏で聴いた分は次に開いたときに書く
+- 済み（11-30 深夜）: アプリ終了前の書き出し（Windows＝MainWindow.Closed、Mac＝applicationWillTerminate、iPhone＝裏へ回るとき、Linux＝GTK の close_request、Android＝onActivityStopped で元から）と、他端末の塊が届いたとき統計ページを読み直す（Windows＝`ConnectService.StatsRemoteChanged`、Mac/iPhone＝通知 `ConnectWorker.statsRemoteChanged`＋`StatsModel.remoteChanged`、Linux＝`Connect::on_stats_changed`）。試験: Windows `FlushBeforeExit…`（StatsSync 7 件通過）、Mac `StatsSyncTests` 10 件、Linux `flush_before_exit…`。実機の操作は未確認
+- 未実装（全 OS 共通の穴）: Android は中継を画面が前面の間だけつなぐので、裏で聴いた分は次に開いたときに書く
 
 ## 次のセッションが最初にやること（11-30 時点）
 
 1. push は本人の決まりで止まる理由にしない（5a6dc1e5 まで 11-30 に push 済み。以降の commit は区切りで push してよい）
 2. 中継の入れ替えを本人が決めたら実施（確認一覧。入れ替え後に Windows の同期を実中継で確かめる: wave.log と `listens.db` の `sync_state`）
-3. （済み 11-30 夜）他の OS の StatsSync・互換データ。次は上の「未実装（全 OS 共通の穴）」と、中継を入れ替えた後の実接続での確認
+3. （済み 11-30 夜〜深夜）他の OS の StatsSync・互換データ・終了前の書き出し・届いたときの更新。次は中継を入れ替えた後の実接続での確認と、Android の裏の同期
 4. 本人が各 OS の統計ページ・設定スイッチ・取り込み窓・ソース切替・play_songs を触って出した不具合を直す
 5. 新しい版を作ったら appshelf に載せる（Windows は 11-30 に載せ済み）
 

@@ -818,6 +818,21 @@ mod tests {
     }
 
     #[test]
+    fn flush_before_exit_writes_without_waiting_and_notifies_the_other_device() {
+        let mut w = World::new();
+        w.storages[0].add(&[entry("a1", T0)]);
+        w.syncs[0].notify_changed(w.now.get());
+        w.run();
+        assert_eq!(0, w.relay.borrow().puts, "まとめ書きの待ちの間は書かない");
+        let before = w.hosts[1].remote_changes;
+        w.syncs[0].flush_now(&mut w.hosts[0]);
+        w.run();
+        assert_eq!(1, w.relay.borrow().puts);
+        assert_eq!(vec!["a1"], w.ids(1));
+        assert!(w.hosts[1].remote_changes > before, "ほかの端末の塊が届いたら画面へ知らせる");
+    }
+
+    #[test]
     fn a_block_whose_declared_month_or_writer_differs_is_not_adopted() {
         let mut w = World::new();
         w.storages[0].add(&[entry("a1", T0)]);

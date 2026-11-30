@@ -11,6 +11,7 @@ struct StatsView: View {
             StatsBody(model: model).padding(.horizontal, Kasane.Space.s4).padding(.bottom, Kasane.Space.s6)
         }
         .navigationTitle(L.t("統計・再生履歴", "Stats & history"))
+        .onReceive(NotificationCenter.default.publisher(for: ConnectWorker.statsRemoteChanged)) { _ in model.remoteChanged() }
         .task {
             model.rebuild()
             if await model.importHistory() > 0 { model.rebuild() }

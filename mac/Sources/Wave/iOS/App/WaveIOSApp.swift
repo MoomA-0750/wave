@@ -36,6 +36,7 @@ struct WaveIOSApp: App {
             // 裏へ回ったら、キューと位置を書いておく（そのまま終了されても次の起動で戻す）
             if phase == .background {
                 AppServices.player.saveQueue()
+                AppServices.connect?.flushStatsForExit()
                 ReleaseRefresh.schedule()
                 DownloadRefresh.schedule()
             }

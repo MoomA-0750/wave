@@ -508,6 +508,8 @@ final class SimDevice: ConnectClientEffects {
     /// この端末の聴取ログ（enableStats で作る）。
     private(set) var listens: ListenDb?
     var syncListens = true
+    /// ほかの端末の聴取ログが届いて onRemote が呼ばれた回数。
+    private(set) var remoteStatsCount = 0
     private(set) var statsDirectory: URL?
 
     /// 聴取ログの同期を始める（接続の前に呼ぶ）。directory を渡せば、その保存を使う。
@@ -517,7 +519,7 @@ final class SimDevice: ConnectClientEffects {
         let db = ListenDb(directory: dir)
         listens = db
         db.onChange = { [unowned self] in self.client.stats?.notifyChanged() }
-        client.enableStats(storage: db, enabled: { [unowned self] in self.syncListens })
+        client.enableStats(storage: db, enabled: { [unowned self] in self.syncListens }, onRemote: { [unowned self] in self.remoteStatsCount += 1 })
     }
 
     func connect() { relay().connect(deviceId) { [unowned self] in try self.client.onMessage($0) } }

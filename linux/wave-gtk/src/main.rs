@@ -267,7 +267,10 @@ async fn show_home(toolbar: &adw::ToolbarView, repo: &MusicRepository) {
         // GNOME のメディアの操作・メディアキーから操作できるようにする（窓がある間だけ出す）
         let quit = window.clone();
         let playing_state = services.playback.clone();
+        let flush_connect = services.connect.clone();
         window.connect_close_request(move |w| {
+            // 聴取ログのまとめ書きを待たずに書く（30 秒以内に閉じても次の起動まで残さない）
+            flush_connect.flush_stats_for_exit();
             let playback = playing_state.clone();
             hide_if_keep_playing(w, move || playback.player().is_playing())
         });
