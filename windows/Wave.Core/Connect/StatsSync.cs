@@ -165,7 +165,7 @@ public sealed class StatsSync(
         inflightHash = null;
     }
 
-    private string MembersHash() => Hash(System.Text.Encoding.UTF8.GetBytes(string.Join(",", chain()?.Members.Keys.OrderBy(k => k, StringComparer.Ordinal) ?? [])));
+    private string MembersHash() => Hash(System.Text.Encoding.UTF8.GetBytes(string.Join(",", (chain()?.Members.Keys ?? (IEnumerable<string>)[]).OrderBy(k => k, StringComparer.Ordinal))));
 
     private static string Hash(byte[] bytes) => B64.Encode(WaveCrypto.Sha256(bytes));
 
