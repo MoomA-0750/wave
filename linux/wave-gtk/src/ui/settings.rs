@@ -16,7 +16,7 @@ use crate::runtime;
 pub fn page(app: &Rc<App>) -> adw::NavigationPage {
     let prefs = adw::PreferencesPage::new();
     prefs.add(&account_group(app, &prefs));
-    prefs.add(&play_group(app));
+    prefs.add(&play_group(app, &prefs));
     prefs.add(&downloads_group(app, &prefs));
     prefs.add(&discord_group(app));
     prefs.add(&claude_group(app));
@@ -124,7 +124,7 @@ fn account_texts(logged_in: bool, name: Option<Option<String>>, premium: Option<
 }
 
 /// 再生: 再生履歴に残す・新作の通知。
-fn play_group(app: &Rc<App>) -> adw::PreferencesGroup {
+fn play_group(app: &Rc<App>, prefs: &adw::PreferencesPage) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title(lang::t("再生", "Play")).build();
     let settings = app.downloads.settings.borrow().clone();
     let send_history = adw::SwitchRow::builder()
@@ -142,8 +142,33 @@ fn play_group(app: &Rc<App>) -> adw::PreferencesGroup {
         .subtitle(lang::t("30 秒（短い曲は半分）聴くと 1 回と数えて、この端末の中だけに残します。「統計・再生履歴」で見られます", "A song counts once you've listened to 30 seconds (half for short ones). Stored only on this device and shown in Stats & history"))
         .active(settings.record_listens)
         .build();
+    let erase = adw::ActionRow::builder()
+        .title(lang::t("統計を全消去", "Erase all stats"))
+        .subtitle(lang::t("この端末に記録した聴取ログをすべて消します。元に戻せません", "Deletes the whole listening log recorded on this device. This can't be undone"))
+        .build();
+    let erase_button = gtk::Button::builder().label(lang::t("全消去…", "Erase…")).valign(gtk::Align::Center).css_classes(["destructive-action"]).build();
+    erase.add_suffix(&erase_button);
+    {
+        let (app, prefs) = (app.clone(), prefs.clone());
+        erase_button.connect_clicked(move |_| {
+            let (app, prefs) = (app.clone(), prefs.clone());
+            gtk::glib::spawn_future_local(async move {
+                let dialog = adw::AlertDialog::new(
+                    Some(lang::t("統計を全消去しますか？", "Erase all stats?")),
+                    Some(lang::t("この端末の聴取ログをすべて消します。Spotify・YouTube Music から取り込んだ履歴も消えます。元に戻せません", "This deletes the whole listening log on this device, including history imported from Spotify or YouTube Music. This can't be undone")),
+                );
+                dialog.add_responses(&[("cancel", lang::t("キャンセル", "Cancel")), ("erase", lang::t("全消去", "Erase"))]);
+                dialog.set_response_appearance("erase", adw::ResponseAppearance::Destructive);
+                dialog.set_close_response("cancel");
+                if dialog.choose_future(Some(&prefs)).await == "erase" {
+                    app.listens.clear();
+                }
+            });
+        });
+    }
     group.add(&send_history);
     group.add(&record);
+    group.add(&erase);
     group.add(&notices);
     {
         let app = app.clone();
