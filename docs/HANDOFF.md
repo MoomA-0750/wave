@@ -119,6 +119,8 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 - テスト: Core 361 件通過（to-fu）。実データ 7933 件の書き出しを確認（自動 7573・Claude 5・手 30・要確認 325）、確認画面のスクショ確認。書き込みボタンは押していない
 - 統計の全消去: Windows・Android・Linux・Mac・iPhone の設定に入れた（Windows・Android に聴いた記録の入切も）。Android は compile・M3E 検査、Mac/iPhone は swift build・iPhone 向けコンパイル、Linux は cargo check を通した。画面の実操作は未確認
 - Android「前の曲の音が残る」: ExoPlayer はエラー時に IDLE になり前の音を保持しないので、コード上は直す所が無いと再確認（実機未確認）
+- 実装後の独立レビュー（change-reviewer）の指摘を直した: 書き込みボタンは選んでいない区分に書けるものがあれば押せる／読み込みは外した項目を保ち「見つからない」に候補を選ばず壊れた JSON は黙って error を返す／プレイリストの曲は書いた分から記録／Claude が選び直したら読み込みの印を外す／書き出しの origin は読み込んだものを imported にして元を importedOrigin に分ける。Core 試験 364 件通過
+- appshelf: Windows・Android・時計・Linux x86_64・macOS・iOS を載せた（11-30 11:xx。Linux aarch64 は cramgent に ssh が通らず未）
 - 残り: 他の OS に書き込み区分・交換形式（Windows だけに移行機能がある）、中継の SQLite 化と `stats_*` 同期、listens.json の SQLite 化
 
 ## 次のセッションが最初にやること（11-30 時点）
