@@ -270,7 +270,7 @@ class PlaybackService : MediaLibraryService() {
                     // ライブの印の無いまま入ったライブ配信は、HLS で流し直す（端末から受け取ったキューなど）
                     if ((cause as? StreamResolveException)?.reason == StreamFailure.LiveStream && queuePlayer.replayCurrentAsLive()) return
                     // 通信できないときは、取っていない曲を飛ばして取った曲へ進む（ADR-0016 の 18）
-                    if (skipToDownloadedIfOffline(player)) {
+                    if (skipToDownloadedIfOffline(player, failedByNetwork = PlaybackDecisions.failureOf(cause, error.errorCode) == PlaybackFailure.Transient)) {
                         player.prepare()
                         player.play()
                         return
@@ -863,8 +863,12 @@ class PlaybackService : MediaLibraryService() {
      * 通信できないとき、今の曲を取っていなければ、キューの先の取った曲へ進む（ADR-0016 の 18）。進んだら true。
      * 取った曲が先に無ければ何もしない（通信の失敗と同じく止まる）。
      */
-    private fun skipToDownloadedIfOffline(player: Player): Boolean {
-        if (container.network.online || container.downloads == null) return false
+    private fun skipToDownloadedIfOffline(
+        player: Player,
+        failedByNetwork: Boolean = false,
+    ): Boolean {
+        // つながって見えても外へ出られない（弱い電波など）ときは、通信の失敗が出た時点でオフラインとして扱う
+        if ((container.network.online && !failedByNetwork) || container.downloads == null) return false
         val current = player.currentMediaItem ?: return false
         if (isDownloaded(current)) return false
         val timeline = player.currentTimeline

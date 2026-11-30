@@ -167,6 +167,8 @@ class AlbumViewModel(
     private val browseId: String,
     /** 読めなかったときに出す、取ってあるアルバム（通信なしで開ける、ADR-0016 の 18）。 */
     offline: (() -> AlbumPage?)? = null,
+    /** 外へ出られる通信が無いか。無ければ、取ってあるアルバムを通信せずにすぐ出す（通信を待たせない）。 */
+    isOffline: () -> Boolean = { false },
     /** ライブラリへの保存を変えた（かもしれない）。ライブラリの一覧を読み直させる。 */
     private val onSavedChanged: () -> Unit = {},
 ) : ViewModel() {
@@ -208,6 +210,12 @@ class AlbumViewModel(
 
     init {
         viewModelScope.launch {
+            if (isOffline()) {
+                offline?.invoke()?.let {
+                    mutableState.value = PageUiState(page = it)
+                    return@launch
+                }
+            }
             mutableState.value =
                 when (val result = music.album(browseId)) {
                     is CallResult.Ok -> {

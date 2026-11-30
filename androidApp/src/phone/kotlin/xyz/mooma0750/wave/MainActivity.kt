@@ -474,6 +474,7 @@ class MainActivity : ComponentActivity() {
                                                 container.settings.playlistOrders,
                                                 // 取ってあるプレイリストは通信なしでも開ける
                                                 offline = { container.downloads?.offlineCollection(collectionKindOf(playlist.playlistId), playlist.playlistId)?.songs },
+                                                isOffline = { !container.network.online },
                                             )
                                         },
                                         downloadButton = { title, songs ->
@@ -524,7 +525,7 @@ class MainActivity : ComponentActivity() {
                                                 container.downloads?.offlineCollection(xyz.mooma0750.wave.core.download.CollectionKind.Album, screen.browseId)?.let { c ->
                                                     xyz.mooma0750.wave.core.music.AlbumPage(c.id, c.title, null, c.songs.firstOrNull()?.artists.orEmpty(), c.thumbnailUrl, null, c.songs)
                                                 }
-                                            }, onSavedChanged = container::onPlaylistsChanged)
+                                            }, isOffline = { !container.network.online }, onSavedChanged = container::onPlaylistsChanged)
                                         },
                                         downloadButton = { page ->
                                             container.downloads?.let { downloads ->

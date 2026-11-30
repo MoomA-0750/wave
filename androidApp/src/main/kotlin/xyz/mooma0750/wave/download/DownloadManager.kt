@@ -124,6 +124,10 @@ class DownloadManager(
 ) {
     private val lock = Mutex()
     private var manifest: DownloadManifest = DownloadManifest()
+
+    /** 起動の読み込みが済んだか（済む前に開いたページは、ファイルから直接読む）。 */
+    @Volatile
+    private var manifestLoaded = false
     private val mutableState = MutableStateFlow(DownloadsState())
     val state: StateFlow<DownloadsState> = mutableState.asStateFlow()
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -142,6 +146,7 @@ class DownloadManager(
         scope.launch(Dispatchers.IO) {
             lock.withLock {
                 manifest = store.readManifest()
+                manifestLoaded = true
                 // 持ち主のいないファイル（目録を書く前に終わった・消した後に残った）を消す
                 DownloadPlan.orphans(manifest, store.completeIds()).forEach(store::delete)
                 publishLocked()
@@ -247,7 +252,7 @@ class DownloadManager(
     fun offlineCollection(
         kind: CollectionKind,
         id: String,
-    ): DownloadedCollection? = manifest.collection(kind, id)
+    ): DownloadedCollection? = (if (manifestLoaded) manifest else store.readManifest()).collection(kind, id)
 
     /** 「ダウンロードをすべて削除」・ログアウト。目録もファイルも消す（スマートダウンロードの入り切りは残す）。 */
     suspend fun deleteAll() {

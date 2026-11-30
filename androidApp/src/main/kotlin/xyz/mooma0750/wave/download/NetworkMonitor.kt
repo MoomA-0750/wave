@@ -13,7 +13,19 @@ import kotlinx.coroutines.flow.asStateFlow
 data class NetState(
     val online: Boolean,
     val unmetered: Boolean,
-)
+) {
+    companion object {
+        /**
+         * 外へ出られる通信があるか。INTERNET（出られる見込み）だけでなく VALIDATED（OS が実際に出られると確かめた印）も要る。
+         * つながっているだけの Wi-Fi（上流が切れた・ログイン画面付き）を「通信できる」と見ると、通信を待って何も出ず、取った曲へも進めない。
+         */
+        fun usable(
+            internet: Boolean,
+            validated: Boolean,
+            notVpn: Boolean,
+        ): Boolean = internet && validated && notVpn
+    }
+}
 
 /**
  * 端末の通信の変化を見張る（ダウンロードの待ちと、通信できないときに取っていない曲を飛ばすのに使う、ADR-0016 の 8・18）。
@@ -64,7 +76,7 @@ class NetworkMonitor(
     }
 
     private fun publish() {
-        val all = networks.values
+        val all = networks.values.filter { NetState.usable(true, it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED), true) }
         mutableState.value =
             NetState(
                 online = all.isNotEmpty(),

@@ -98,6 +98,8 @@ class PlaylistViewModel(
     private val orders: PlaylistOrderStore,
     /** 読めなかったときに出す、取ってある曲（ダウンロードしたプレイリストは通信なしで開ける、ADR-0016 の 18）。 */
     private val offline: (() -> List<Song>?)? = null,
+    /** 外へ出られる通信が無いか。無ければ、取ってある曲を通信せずにすぐ出す（通信を待たせない）。 */
+    private val isOffline: () -> Boolean = { false },
 ) : ViewModel() {
     private companion object {
         /** 1ページ100曲。中を探すときに読むページ数の上限。 */
@@ -153,6 +155,13 @@ class PlaylistViewModel(
 
     private fun loadFirstPage(order: PlaylistOrder) {
         loads.launch {
+            if (isOffline()) {
+                val local = offline?.invoke()
+                if (local != null) {
+                    mutableState.update { it.copy(songs = local, setVideoIds = emptyList(), continuation = null, loading = false, failure = null) }
+                    return@launch
+                }
+            }
             when (val result = music.playlist(playlistId, order = order)) {
                 is CallResult.Ok -> {
                     Log.i(WaveApplication.LOG_TAG, "playlist songs=${result.value.songs.size} continuation=${result.value.continuation != null} sortable=${result.value.sortable} order=${order.encode()}" + if (result.value.songs.isEmpty()) " renderers=${music.lastRendererNames}" else "")
