@@ -36,6 +36,16 @@ public sealed record LibraryState
     public required string StoreId { get; init; }
 }
 
+/// <summary>中継が預かる聴取ログの塊 1 つ（ADR-0018）。DeviceId はその塊を書いた端末、Month は <c>YYYY-MM</c>（長いときは <c>YYYY-MM.N</c>）。</summary>
+public sealed record StatsBlock
+{
+    public required string DeviceId { get; init; }
+    public required string Month { get; init; }
+    public required long Version { get; init; }
+    public required SealedDoc Doc { get; init; }
+    public required long ReceivedAtServerMs { get; init; }
+}
+
 /// <summary>
 /// 中継 v2 のメッセージ（<c>/v2/connect</c>、<c>/v2/pair</c>。判別子は <c>op</c>）。Android 版の RelayV2 と同じ JSON。
 /// サーバーは SealedDoc の中身を読まない。
@@ -61,6 +71,11 @@ public sealed record LibraryState
 [JsonDerivedType(typeof(LibraryOk), "library_ok")]
 [JsonDerivedType(typeof(LibraryConflict), "library_conflict")]
 [JsonDerivedType(typeof(Library), "library")]
+[JsonDerivedType(typeof(StatsGet), "stats_get")]
+[JsonDerivedType(typeof(StatsPut), "stats_put")]
+[JsonDerivedType(typeof(StatsOk), "stats_ok")]
+[JsonDerivedType(typeof(StatsConflict), "stats_conflict")]
+[JsonDerivedType(typeof(Stats), "stats")]
 [JsonDerivedType(typeof(Claim), "claim")]
 [JsonDerivedType(typeof(Transfer), "transfer")]
 [JsonDerivedType(typeof(YieldDelivery), "yield")]
@@ -224,6 +239,44 @@ public abstract record RelayV2
     {
         [JsonPropertyName("state")]
         public LibraryState? Stored { get; init; }
+    }
+
+    // --- 聴取ログ（ADR-0018）。stats_get を送った接続にだけ配る ---
+
+    /// <summary>Have は端末が持っている塊の版（キーは <c>端末ID/月</c>）。中継は版の違うものだけ <c>stats</c> で返す。</summary>
+    public sealed record StatsGet : RelayV2
+    {
+        public IReadOnlyDictionary<string, long> Have { get; init; } = new Dictionary<string, long>();
+    }
+
+    public sealed record StatsPut : RelayV2
+    {
+        public required string RequestId { get; init; }
+        public required string Month { get; init; }
+        public required long ExpectVersion { get; init; }
+        public required SealedDoc Doc { get; init; }
+    }
+
+    public sealed record StatsOk : RelayV2
+    {
+        public required string RequestId { get; init; }
+        public required string Month { get; init; }
+        public required long Version { get; init; }
+    }
+
+    public sealed record StatsConflict : RelayV2
+    {
+        public required string RequestId { get; init; }
+        public required string Month { get; init; }
+        public StatsBlock? Latest { get; init; }
+    }
+
+    /// <summary>stats_get の返事（何通かに分け、最後が Done=true。打ち切ったら最後の通が More=true）と、ほかの端末が書いたときの配信（1 塊・Done=true）。</summary>
+    public sealed record Stats : RelayV2
+    {
+        public IReadOnlyList<StatsBlock> Blocks { get; init; } = [];
+        public bool Done { get; init; } = true;
+        public bool More { get; init; }
     }
 
     // --- 再生を始める・引き取る ---

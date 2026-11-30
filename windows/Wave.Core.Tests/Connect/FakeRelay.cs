@@ -28,6 +28,19 @@ internal sealed class FakeRelay(Func<long> nowMs)
     private StoredDoc? library;
     private readonly HashSet<string> librarySubscribers = [];
 
+    /// <summary>聴取ログの塊（端末 ID/月 → 文書、ADR-0018）と、stats_get を送った端末。</summary>
+    private readonly Dictionary<(string Device, string Month), StoredDoc> statsBlocks = [];
+    private readonly HashSet<string> statsSubscribers = [];
+
+    /// <summary>true なら、次の stats_put を rate_limited で断る（1 回だけ）。</summary>
+    public bool RateLimitNextStatsPut { get; set; }
+
+    internal IReadOnlyList<StatsBlock> StatsBlocksFor(string device) => statsBlocks.Where(b => b.Key.Device == device).Select(b => StatsBlockOf(b.Key.Device, b.Key.Month, b.Value)).ToList();
+
+    public int StatsBlockCount => statsBlocks.Count;
+
+    public long? StatsVersion(string device, string month) => statsBlocks.TryGetValue((device, month), out var d) ? d.Version : null;
+
     /// <summary>false なら、ライブラリを知らない古い中継として振る舞う（library_* に unsupported を返す）。</summary>
     public bool SupportsLibrary { get; set; } = true;
 
@@ -56,6 +69,7 @@ internal sealed class FakeRelay(Func<long> nowMs)
     {
         connected.Remove(deviceId);
         librarySubscribers.Remove(deviceId);
+        statsSubscribers.Remove(deviceId);
         BroadcastExpired(ExpirePending(deviceId));
         Broadcast(new RelayV2.Presence { Online = connected.Keys.ToList() });
     }
@@ -205,6 +219,23 @@ internal sealed class FakeRelay(Func<long> nowMs)
             case RelayV2.LibraryPut put when SupportsLibrary:
                 OnLibraryPut(sender, put);
                 break;
+            case RelayV2.StatsGet get:
+                if (chain is null || !chain.Members.ContainsKey(sender))
+                {
+                    Reply(new RelayV2.Error { Code = "not_member" });
+                    return;
+                }
+                statsSubscribers.Add(sender);
+                Reply(new RelayV2.Stats
+                {
+                    Blocks = statsBlocks.Where(b => !get.Have.TryGetValue($"{b.Key.Device}/{b.Key.Month}", out var v) || v != b.Value.Version)
+                        .Select(b => StatsBlockOf(b.Key.Device, b.Key.Month, b.Value)).ToList(),
+                    Done = true,
+                });
+                break;
+            case RelayV2.StatsPut put:
+                OnStatsPut(sender, put);
+                break;
             case RelayV2.Release release:
                 if (pending is { } waiting && waiting.ClaimId == release.ClaimId && waiting.Owner == sender) Broadcast(DropPending());
                 break;
@@ -258,6 +289,50 @@ internal sealed class FakeRelay(Func<long> nowMs)
         Post(sender, new RelayV2.StateOk { RequestId = put.RequestId, Kind = put.Kind, Version = doc.Version });
         Broadcast(new RelayV2.State { Stored = StateOf(put.Kind)! }, except: sender);
         if (activeChanged is not null) Broadcast(activeChanged);
+    }
+
+    private StatsBlock StatsBlockOf(string device, string month, StoredDoc d) => new() { DeviceId = device, Month = month, Version = d.Version, Doc = d.Doc, ReceivedAtServerMs = d.ReceivedAtServerMs };
+
+    /// <summary>中継の HouseholdStore.putStats と同じ検査（自分の塊にだけ・版の CAS）。</summary>
+    private void OnStatsPut(string sender, RelayV2.StatsPut put)
+    {
+        var current = chain;
+        string? problem;
+        if (current is null) problem = "no_household";
+        else if (!current.Members.ContainsKey(sender)) problem = "not_member";
+        else
+        {
+            var header = put.Doc.Header;
+            problem = header.WriterId != sender ? "writer_mismatch"
+                : header.HouseholdId != current.HouseholdId ? "household"
+                : header.Kind != DocKind.Stats ? "kind"
+                : header.Version != put.ExpectVersion + 1 ? "version"
+                : header.HeadSeq > current.HeadSeq ? "future_head"
+                : header.HeadSeq < current.HeadSeq ? "stale_head"
+                : null;
+        }
+        if (problem is null && RateLimitNextStatsPut)
+        {
+            RateLimitNextStatsPut = false;
+            problem = "rate_limited";
+        }
+        if (problem is not null)
+        {
+            Post(sender, new RelayV2.Error { Code = problem, RequestId = put.RequestId });
+            return;
+        }
+        var key = (sender, put.Month);
+        var stored = statsBlocks.GetValueOrDefault(key);
+        if ((stored?.Version ?? 0) != put.ExpectVersion)
+        {
+            Post(sender, new RelayV2.StatsConflict { RequestId = put.RequestId, Month = put.Month, Latest = stored is null ? null : StatsBlockOf(sender, put.Month, stored) });
+            return;
+        }
+        var doc = new StoredDoc(put.ExpectVersion + 1, put.Doc, nowMs());
+        statsBlocks[key] = doc;
+        Post(sender, new RelayV2.StatsOk { RequestId = put.RequestId, Month = put.Month, Version = doc.Version });
+        foreach (var id in connected.Keys.Where(id => id != sender && statsSubscribers.Contains(id)).ToList())
+            Post(id, new RelayV2.Stats { Blocks = [StatsBlockOf(sender, put.Month, doc)], Done = true });
     }
 
     private LibraryState? LibraryOf() => library is null ? null : new LibraryState { Version = library.Version, Doc = library.Doc, StoreId = StoreId };

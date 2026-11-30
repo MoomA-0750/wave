@@ -69,6 +69,9 @@ public enum DocKind
 
     /// <summary>ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。グループのどの端末も書ける。</summary>
     [JsonStringEnumMemberName("library")] Library,
+
+    /// <summary>聴取ログの塊（端末ごと・月ごと、ADR-0018）。書けるのは自分の塊だけ。</summary>
+    [JsonStringEnumMemberName("stats")] Stats,
 }
 
 /// <summary>SealedDoc の見出し（平文。署名と、内容・包みの AAD に入る）。</summary>

@@ -336,10 +336,21 @@ public sealed class ConnectClient
     /// <summary>ライブラリの同期（ADR-0013）。手元が変わったら Library.Publish を呼ぶ。</summary>
     public LibrarySync Library => library ??= new LibrarySync(signer, opener, send, () => chain, () => pendingStoreId is null ? storeId : null, epochMs, newId, body => effects.LibraryChanged(body));
 
+    private StatsSync? stats;
+
+    /// <summary>聴取ログの同期（ADR-0018）。<see cref="AttachStats"/> の後だけ動く。</summary>
+    public StatsSync? Stats => stats;
+
+    /// <summary>聴取ログの保存をつなぐ。enabled が false の間は、中継へ頼まず・書かない。</summary>
+    public StatsSync AttachStats(IStatsStorage storage, Func<bool> enabled) =>
+        stats = new StatsSync(signer, opener, send, () => chain, () => pendingStoreId is null ? storeId : null, epochMs, newId, storage, enabled);
+
     public void OnMessage(RelayV2 message)
     {
         switch (message)
         {
+            case RelayV2.Stats or RelayV2.StatsOk or RelayV2.StatsConflict: stats?.OnMessage(message); break;
+            case RelayV2.Error statsError when stats?.OwnsRequest(statsError.RequestId) == true: stats.OnMessage(statsError); break;
             case RelayV2.Library or RelayV2.LibraryOk or RelayV2.LibraryConflict: Library.OnMessage(message); break;
             case RelayV2.Welcome welcome: OnWelcome(welcome); break;
             case RelayV2.Chain c: OnChain(c.Records); break;
@@ -363,6 +374,7 @@ public sealed class ConnectClient
     {
         ResetConnection();
         Library.OnDisconnected();
+        stats?.OnDisconnected();
         // 取り込む前に切れた引き取りは捨てる（つながり直した後に、古い状態から突然取り込まない）
         var waiting = transfer;
         if (waiting is not null && !waiting.Adopting) FailTransfer("disconnected");
@@ -484,6 +496,7 @@ public sealed class ConnectClient
         foreach (var state in welcome.States) OnState(state);
         MaybeResume();
         Library.OnConnected();
+        stats?.OnConnected();
     }
 
     /// <summary>本人が「この状態から始める」を押した（L-12）。床を捨てて新しい storeId を受け入れる。</summary>
@@ -508,6 +521,7 @@ public sealed class ConnectClient
         send(RelayV2.StateGet.Instance);
         Flush();
         Library.OnConnected();
+        stats?.OnConnected();
     }
 
     private void OnChain(IReadOnlyList<ChainRecord> newRecords)
@@ -597,8 +611,16 @@ public sealed class ConnectClient
                 MaybeResume();
                 Flush();
                 // グループに入ったばかりなら、つながったときの library_get はグループの外として断られている。頼み直す
-                if (joining) Library.OnConnected();
-                else Library.OnChainUpdated();
+                if (joining)
+                {
+                    Library.OnConnected();
+                    stats?.OnConnected();
+                }
+                else
+                {
+                    Library.OnChainUpdated();
+                    stats?.OnChainUpdated();
+                }
                 break;
             }
             case ChainVerification.Fork:
