@@ -1,6 +1,6 @@
 # Spotify 移行: 書き込む対象の選択と、突き合わせ結果の交換形式（設計メモ）
 
-状態: 設計（実装前、change-reviewer のレビュー待ち）。対象は Windows の `Wave.Core/Transfer/`（Core）と `Wave.App`（画面）。
+状態: 実装済み（Windows。change-reviewer のレビューを反映した §8 が最終）。この文書が交換形式 wave-transfer-matches 版 1 のスキーマの正本。対象は Windows の `Wave.Core/Transfer/`（Core）と `Wave.App`（画面）。
 
 ## 1. 今の `spotify-transfer.json`（`TransferSession`、Version 1）
 

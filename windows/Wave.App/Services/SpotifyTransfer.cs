@@ -320,8 +320,11 @@ public sealed partial class SpotifyTransfer(DispatcherQueue ui)
         if (n > 0) await MatchAsync();
     }
 
-    /// <summary>YouTube Music に書く（書く前の確認は画面がする）。</summary>
-    public async Task WriteAsync()
+    /// <summary>
+    /// YouTube Music に書く。書くのは、画面の確認で本人が承認した計画（approved）とその区分（origins）だけ。
+    /// 確認の画面を通らずには呼ばない（開発用の命令も確認の画面を出す）。
+    /// </summary>
+    public async Task WriteAsync(TransferPlan approved, IReadOnlyCollection<TransferOrigin> origins)
     {
         if (Busy is not null || Session is not { } session) return;
         if (!AppServices.Client.IsLoggedIn)
@@ -330,12 +333,13 @@ public sealed partial class SpotifyTransfer(DispatcherQueue ui)
             return;
         }
         cancel = new CancellationTokenSource();
+        session.SetWriteOrigins(origins);
         session.Stage = TransferStage.Writing;
         Set("write");
-        var stop = await Task.Run(() => Runner().WriteAsync(session, cancel.Token));
+        var stop = await Task.Run(() => Runner().WriteAsync(session, approved, cancel.Token));
         LastStop = stop;
         var summary = TransferRunner.Summarize(session);
-        AppPaths.Log($"transfer write stop={stop} playlists={summary.Playlists} songs={summary.PlaylistSongs} missing={summary.PlaylistMissing} written={summary.Written} already={summary.Already} failed={summary.Failed}");
+        AppPaths.Log($"transfer write stop={stop} origins={string.Join(",", origins.Select(TransferOrigins.Name))} playlists={summary.Playlists} songs={summary.PlaylistSongs} missing={summary.PlaylistMissing} written={summary.Written} already={summary.Already} failed={summary.Failed}");
         session.Stage = TransferStage.Finished;
         Save(session);
         ShareMatches(session);
@@ -343,6 +347,56 @@ public sealed partial class SpotifyTransfer(DispatcherQueue ui)
         if (summary.Written > 0) _ = AppServices.Library.RefreshAsync();
         Set(null, StopMessage(stop));
         Finished?.Invoke("write", stop);
+    }
+
+    /// <summary>突き合わせ結果を交換形式（wave-transfer-matches）で書き出す。件数と結果だけを記録に出す。</summary>
+    public bool Export(string path)
+    {
+        if (Session is not { } session) return false;
+        try
+        {
+            File.WriteAllText(path, TransferExchange.Export(session, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+            AppPaths.Log($"transfer export items={session.Items.Count}");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AppPaths.Log($"transfer export failed type={e.GetType().Name}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 交換形式の突き合わせ結果を読む。作業があれば、まだ突き合わせていない項目にだけ足す。無ければ新しい作業を作る。
+    /// 読んだ結果は wave が確かめたものではないので、見直しで選び直すまで既定では書かない。
+    /// </summary>
+    public async Task ImportAsync(string path)
+    {
+        if (Busy is not null) return;
+        string json;
+        try
+        {
+            json = await File.ReadAllTextAsync(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Set(null, L.T("ファイルを読めませんでした", "Couldn't read the file"));
+            return;
+        }
+        var result = TransferExchange.Import(json, Session);
+        if (result.Session is not { } session)
+        {
+            Set(null, result.Error == "newer-version"
+                ? L.T("このファイルは新しい版の wave の形式です。wave を更新してから読んでください", "This file uses a newer format. Update wave and try again")
+                : L.T("wave の突き合わせ結果のファイルではありません", "This isn't a wave match file"));
+            return;
+        }
+        Session = session;
+        LastStop = TransferStop.None;
+        Save(session);
+        AppPaths.Log($"transfer import applied={result.Applied} unmatched={result.Unmatched} skipped={result.Skipped}");
+        Set(null, L.T($"{result.Applied} 件の突き合わせ結果を読み込みました（鍵が合わなかった {result.Unmatched} 件・すでに突き合わせ済みで飛ばした {result.Skipped} 件）。読み込んだものは、見直しで選び直すか、書き込みの確認で区分に入れるまで書きません",
+            $"Imported {result.Applied} matches ({result.Unmatched} didn't match any item, {result.Skipped} skipped because already matched). Imported matches aren't written until you choose them in review or include them when confirming"), result: true);
     }
 
     private static string? StopMessage(TransferStop stop) => stop switch

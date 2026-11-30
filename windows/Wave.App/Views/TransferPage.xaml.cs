@@ -362,6 +362,9 @@ public sealed partial class TransferPage : Page
             $"Of {scope.Count}: {matched} matched, {review} to check, {notFound} not found, {excluded} excluded. Items to check already have the closest match chosen. Use Choose to pick another candidate, search yourself or exclude it");
         var plan = TransferPlan.Of(s);
         PlanText.Text = PlanSummary(plan);
+        var all = TransferPlan.Of(s, TransferOrigins.All);
+        if (!all.IsEmpty && all.PlaylistSongs + all.Likes.Count + all.Albums.Count + all.Artists.Count > plan.PlaylistSongs + plan.Likes.Count + plan.Albums.Count + plan.Artists.Count)
+            PlanText.Text += L.T("。要確認・読み込んだものなど、まだ書く区分に入っていないものがあります（書き込みの確認で選びます）", ". Some groups (to check, imported…) aren't selected yet (you choose them when confirming)");
         WriteButton.IsEnabled = !plan.IsEmpty;
         var targets = Transfer.AiTargets().Count;
         AskClaudeButton.Content = L.T($"Claude で探す（{targets} 件）", $"Find with Claude ({targets})");
@@ -627,37 +630,99 @@ public sealed partial class TransferPage : Page
     /// <summary>何をいくつ書くかを出して確かめてから書く（本人のライブラリに残り、まとめては戻せない）。</summary>
     private async void OnWrite(object sender, RoutedEventArgs e) => await ConfirmAndWriteAsync();
 
-    internal async Task ConfirmAndWriteAsync(bool skipConfirm = false)
+    private static string OriginLabel(TransferOrigin o) => o switch
+    {
+        TransferOrigin.Auto => L.T("一致（自動）", "Matched (automatic)"),
+        TransferOrigin.Claude => L.T("Claude で確認したもの", "Checked by Claude"),
+        TransferOrigin.Manual => L.T("手で選んだもの", "Chosen by hand"),
+        TransferOrigin.Review => L.T("要確認（自動で一番近いものを仮に選んだだけ）", "To check (only the closest guess)"),
+        TransferOrigin.Imported => L.T("読み込んだもの（wave で確かめていない）", "Imported (not checked by wave)"),
+        _ => "",
+    };
+
+    /// <summary>区分の中身の内訳（プレイリストの曲・高評価・アルバム・アーティストの別）。</summary>
+    private static string KindBreakdown(TransferPlan plan, TransferOrigin o)
+    {
+        var b = plan.Breakdown();
+        var parts = new List<string>();
+        if (b.GetValueOrDefault((o, "playlist")) is > 0 and var pl) parts.Add(L.T($"プレイリストの曲 {pl}", $"playlist songs {pl}"));
+        if (b.GetValueOrDefault((o, "like")) is > 0 and var lk) parts.Add(L.T($"高評価 {lk}", $"likes {lk}"));
+        if (b.GetValueOrDefault((o, "album")) is > 0 and var al) parts.Add(L.T($"アルバム {al}", $"albums {al}"));
+        if (b.GetValueOrDefault((o, "artist")) is > 0 and var ar) parts.Add(L.T($"アーティスト {ar}", $"artists {ar}"));
+        return string.Join(L.T("・", ", "), parts);
+    }
+
+    private static readonly TransferOrigin[] WritableOrigins = [TransferOrigin.Auto, TransferOrigin.Claude, TransferOrigin.Manual, TransferOrigin.Review, TransferOrigin.Imported];
+
+    /// <summary>
+    /// 区分ごとの件数を出し、書く区分を選んでもらい、確かめてから書く（本人のライブラリに残り、まとめては戻せない）。
+    /// 書くのは、本人が「書き込む」を押したときの計画だけ。
+    /// </summary>
+    internal async Task ConfirmAndWriteAsync()
     {
         if (Transfer.Session is not { } s) return;
-        var plan = TransferPlan.Of(s);
-        if (plan.IsEmpty) return;
-        if (!skipConfirm)
+        var available = TransferPlan.Of(s, TransferOrigins.All);
+        if (available.IsEmpty) return;
+        var effective = s.EffectiveOrigins();
+        var boxes = new Dictionary<TransferOrigin, CheckBox>();
+        var lines = new StackPanel { Spacing = 6, MaxWidth = 520 };
+        void Line(StackPanel panel, string text, bool subtle = false) => panel.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Style = subtle ? (Style)Application.Current.Resources["SubtleTextStyle"] : null, MaxLines = 0 });
+        Line(lines, L.T("書き込む区分を選んでください。外したい個別の項目は、見直しの一覧の「外す」で外せます（外した項目はどの区分でも書きません）", "Choose which groups to write. To leave out single items, use Exclude in the review list (excluded items are never written)"), subtle: true);
+        var summary = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxLines = 0 };
+        var dialog = new ContentDialog
         {
-            var lines = new StackPanel { Spacing = 6, MaxWidth = 480 };
-            void Line(string text, bool subtle = false) => lines.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Style = subtle ? (Style)Application.Current.Resources["SubtleTextStyle"] : null, MaxLines = 0 });
-            foreach (var p in plan.Playlists.Take(5))
-                Line(p.ExistingPlaylistId is null
-                    ? L.T($"プレイリスト「{p.Name}」を作って {p.VideoIds.Count} 曲を入れる", $"Create playlist “{p.Name}” with {L.Songs(p.VideoIds.Count)}")
-                    : L.T($"作ったプレイリスト「{p.Name}」の足りない曲を足す", $"Add missing songs to the playlist “{p.Name}”"));
-            if (plan.Playlists.Count > 5) Line(L.T($"ほか {plan.Playlists.Count - 5} 個のプレイリスト", $"and {En(plan.Playlists.Count - 5, "more playlist")}"));
-            if (plan.Likes.Count > 0) Line(L.T($"{plan.Likes.Count} 曲を高く評価する", $"Like {L.Songs(plan.Likes.Count)}"));
-            if (plan.Albums.Count > 0) Line(L.T($"アルバム {plan.Albums.Count} 枚をライブラリに保存する", $"Save {En(plan.Albums.Count, "album")} to your library"));
-            if (plan.Artists.Count > 0) Line(L.T($"アーティスト {plan.Artists.Count} 人を登録する", $"Subscribe to {En(plan.Artists.Count, "artist")}"));
-            Line(L.T("YouTube Music のライブラリに残り、wave からまとめて元に戻すことはできません。前からあるもの（評価済みの曲など）は書きません。途中で止めても、続きから行えます",
-                "These stay in your YouTube Music library and wave can't undo them all at once. Items you already have are left alone. You can stop and continue later"), subtle: true);
-            var dialog = new ContentDialog
-            {
-                Title = L.T("YouTube Music に書き込みますか？", "Write to YouTube Music?"),
-                Content = lines,
-                PrimaryButtonText = L.T("書き込む", "Write"),
-                CloseButtonText = L.T("キャンセル", "Cancel"),
-                DefaultButton = ContentDialogButton.Close,
-                XamlRoot = XamlRoot,
-            };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            Title = L.T("YouTube Music に書き込みますか？", "Write to YouTube Music?"),
+            PrimaryButtonText = L.T("書き込む", "Write"),
+            CloseButtonText = L.T("キャンセル", "Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot,
+        };
+        IReadOnlySet<TransferOrigin> Selected() => boxes.Where(b => b.Value.IsChecked == true).Select(b => b.Key).ToHashSet();
+        void Refresh()
+        {
+            var plan = TransferPlan.Of(s, Selected());
+            summary.Text = plan.IsEmpty ? L.T("書くものはありません", "Nothing to write") : L.T("書くもの: ", "To write: ") + PlanSummary(plan);
+            dialog.IsPrimaryButtonEnabled = !plan.IsEmpty;
         }
-        await Transfer.WriteAsync();
+        foreach (var o in WritableOrigins)
+        {
+            var count = available.Breakdown().Where(kv => kv.Key.Origin == o).Sum(kv => kv.Value);
+            if (count == 0) continue;
+            var box = new CheckBox { IsChecked = effective.Contains(o), Content = $"{OriginLabel(o)}（{KindBreakdown(available, o)}）", MinWidth = 0 };
+            box.Checked += (_, _) => Refresh();
+            box.Unchecked += (_, _) => Refresh();
+            boxes[o] = box;
+            lines.Children.Add(box);
+        }
+        lines.Children.Add(summary);
+        Line(lines, L.T("書き込むとYouTube Music のライブラリに残り、wave からまとめて元に戻すことはできません。前からあるもの（評価済みの曲など）は書きません。途中で止めても、続きから行えます", "These stay in your YouTube Music library and wave can't undo them all at once. Items you already have are left alone. You can stop and continue later"), subtle: true);
+        Refresh();
+        dialog.Content = lines;
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var origins = Selected();
+        var approved = TransferPlan.Of(s, origins);
+        if (approved.IsEmpty) return;
+        await Transfer.WriteAsync(approved, origins);
+    }
+
+    private async void OnExportMatches(object sender, RoutedEventArgs e)
+    {
+        if (App.Window is null || Transfer.Session is null) return;
+        var picker = new Microsoft.Windows.Storage.Pickers.FileSavePicker(App.Window.AppWindow.Id) { SuggestedFileName = "wave-transfer-matches" };
+        picker.FileTypeChoices.Add("JSON", [".json"]);
+        var file = await picker.PickSaveFileAsync();
+        if (file?.Path is not { Length: > 0 } path) return;
+        var ok = Transfer.Export(path);
+        ShowMessage(ReviewMessageBar, ok ? L.T("突き合わせ結果を書き出しました（形式 wave-transfer-matches 版 1）", "Exported the matches (wave-transfer-matches v1)") : L.T("書き出せませんでした", "Couldn't export"));
+    }
+
+    private async void OnImportMatches(object sender, RoutedEventArgs e)
+    {
+        if (App.Window is null) return;
+        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(App.Window.AppWindow.Id);
+        picker.FileTypeFilter.Add(".json");
+        var file = await picker.PickSingleFileAsync();
+        if (file?.Path is { Length: > 0 } path) await Transfer.ImportAsync(path);
     }
 
     private void RenderResult(TransferSession s)
@@ -680,9 +745,32 @@ public sealed partial class TransferPage : Page
         if (by.TryGetValue("artist", out var artist))
             Line(L.T($"アーティストの登録: {artist.Written} 人", $"Artists subscribed: {artist.Written}") + (artist.Already > 0 ? L.T($"（前から登録済み {artist.Already} 人）", $" ({artist.Already} already subscribed)") : ""));
         if (summary.Failed > 0) Line(L.T($"書けなかったもの: {summary.Failed} 件。「続ける」でもう一度書きます", $"Not written: {summary.Failed}. Choose Continue to try again"));
+        // 区分ごとの結果（書いた・前からあった［重複でスキップ］・失敗）
+        foreach (var (originName, byPurpose) in TransferRunner.SummarizeByOrigin(s).OrderBy(kv => TransferOrigins.Parse(kv.Key) ?? TransferOrigin.None))
+        {
+            var label = TransferOrigins.Parse(originName) is { } known ? OriginLabel(known) : originName;
+            var parts = byPurpose.OrderBy(kv => kv.Key).Select(kv => PurposeLabel(kv.Key) + L.T($" 書いた {kv.Value.Written}・前からあった {kv.Value.Already}・失敗 {kv.Value.Failed}", $" written {kv.Value.Written}, already there {kv.Value.Already}, failed {kv.Value.Failed}"));
+            Line($"{label}: {string.Join(L.T("／", " / "), parts)}");
+        }
+        // 書いていない区分（確認で選ばなかったもの）
+        var chosenOrigins = s.EffectiveOrigins();
+        foreach (var o in WritableOrigins.Where(o => !chosenOrigins.Contains(o)))
+        {
+            var left = TransferPlan.Of(s, new HashSet<TransferOrigin> { o });
+            if (!left.IsEmpty) Line(L.T($"書いていない区分: {OriginLabel(o)}（{KindBreakdown(left, o)}）。「見直しに戻る」から書き込みの確認で入れられます", $"Not written: {OriginLabel(o)} ({KindBreakdown(left, o)}). Choose Back to review, then include it when confirming"));
+        }
         if (ResultLines.Children.Count == 0) Line(L.T("まだ何も書いていません", "Nothing has been written yet"));
         ContinueButton.Visibility = Ui.Show(!remaining.IsEmpty);
     }
+
+    private static string PurposeLabel(string purpose) => purpose switch
+    {
+        "playlist" => L.T("プレイリストの曲", "playlist songs"),
+        "like" => L.T("高評価", "likes"),
+        "album" => L.T("アルバム", "albums"),
+        "artist" => L.T("アーティスト", "artists"),
+        _ => purpose,
+    };
 
     private void OnBackToReview(object sender, RoutedEventArgs e)
     {

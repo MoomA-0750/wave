@@ -106,6 +106,7 @@ public static class ListenArtwork
             foreach (var item in session.Items)
             {
                 if (item.Kind != Wave.Core.Transfer.TransferKind.Track || item.Chosen is not { } chosen || item.Artists.Count == 0) continue;
+                if (item.Imported) continue; // 他の出力から取り込んだだけで wave が確かめていない対応は、統計に使わない
                 if (item.Status != Wave.Core.Transfer.MatchStatus.Matched && !item.Manual && !item.AiPicked) continue; // 自信のない自動の候補は使わない（検索で探す）
                 var value = new Cached(chosen.Id, item.Album, null, chosen.ThumbnailUrl, chosen.DurationSeconds ?? (item.DurationMs is { } ms ? ms / 1000 : null));
                 var key = Key(item.Title, item.Artists[0]);

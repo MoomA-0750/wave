@@ -583,8 +583,14 @@ public static class DebugCommands
                 (Nav.Frame.Content as Views.TransferPage)?.DebugConfirm();
                 break;
             case "transfer-write":
-                // 確かめの画面を出さずに書く（開発用）
-                await AppServices.Transfer.WriteAsync();
+                // 書き込みは本人が確認の画面で押したときだけ。命令は確認の画面を出すだけ
+                (Nav.Frame.Content as Views.TransferPage)?.DebugConfirm();
+                break;
+            case "transfer-export":
+                AppPaths.Log($"debug transfer-export ok={AppServices.Transfer.Export(arg)}");
+                break;
+            case "transfer-import":
+                await AppServices.Transfer.ImportAsync(arg);
                 break;
             case "transfer-probe":
             {

@@ -47,6 +47,7 @@
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="{StaticResource KasaneSpace2}">
                             <Button Style="{StaticResource AccentButtonStyle}" Click="OnOpenFile" Content="{x:Bind app:L.T('ZIP・JSON を開く', 'Open ZIP or JSON')}" />
                             <Button Click="OnOpenFolder" Content="{x:Bind app:L.T('フォルダを開く', 'Open folder')}" />
+                            <Button Click="OnImportMatches" Content="{x:Bind app:L.T('突き合わせ結果を読み込む', 'Import match file')}" />
                         </StackPanel>
                     </Grid>
 
@@ -169,6 +170,8 @@
                     <Button x:Name="RematchButton" Click="OnRematchUnsure" Content="{x:Bind app:L.T('突き合わせ直す', 'Match again')}" />
                     <Button x:Name="AskClaudeButton" Click="OnAskClaude" />
                     <Button Click="OnBackToChoose" Content="{x:Bind app:L.T('移すものを選び直す', 'Change what to move')}" />
+                    <Button Click="OnExportMatches" Content="{x:Bind app:L.T('突き合わせ結果を書き出す', 'Export matches')}" />
+                    <Button Click="OnImportMatches" Content="{x:Bind app:L.T('読み込む', 'Import')}" />
                     <Button x:Name="WriteButton" Style="{StaticResource AccentButtonStyle}" Click="OnWrite" Content="{x:Bind app:L.T('YouTube Music に書き込む', 'Write to YouTube Music')}" />
                 </StackPanel>
             </StackPanel>
