@@ -170,3 +170,38 @@ class SmartDownloadsTest {
         assertEquals(4, SmartDownloads.withinBudget(picked, 0) { gb }.size)
     }
 }
+
+class DownloadSchedulingTest {
+    private val manifest =
+        DownloadManifest().withCollection(DownloadedCollection(CollectionKind.Playlist, "P1", "p", null, 1, listOf(song("a"), song("b"), song("c"))))
+
+    @Test
+    fun aSongWaitingToRetryDoesNotBlockTheSongsBehindIt() {
+        // a が通信の失敗で待ちに入っても、b・c は取る（Android で a を取り直し続けて b・c が取れなかった不具合）
+        val retryAt = mapOf("a" to 10_000L)
+        assertEquals("b", DownloadPlan.next(manifest, emptySet(), emptySet(), retryAt, nowMs = 5_000))
+        assertEquals("c", DownloadPlan.next(manifest, setOf("b"), emptySet(), retryAt, nowMs = 5_000))
+        // 待ちの時刻が来たら a に戻る
+        assertEquals("a", DownloadPlan.next(manifest, emptySet(), emptySet(), retryAt, nowMs = 10_000))
+        // 取れない曲は飛ばす
+        assertEquals("c", DownloadPlan.next(manifest, setOf("b"), setOf("a"), emptyMap(), nowMs = 0))
+    }
+
+    @Test
+    fun whenOnlyWaitingSongsRemainItReportsTheEarliestRetry() {
+        val retryAt = mapOf("a" to 9_000L, "b" to 7_000L, "c" to 8_000L)
+        assertEquals(null, DownloadPlan.next(manifest, emptySet(), emptySet(), retryAt, nowMs = 1_000))
+        assertEquals(7_000L, DownloadPlan.nextRetryAt(manifest, emptySet(), emptySet(), retryAt))
+        // 取り終えた曲・取れない曲の待ちは数えない
+        assertEquals(9_000L, DownloadPlan.nextRetryAt(manifest, setOf("b", "c"), emptySet(), retryAt))
+        assertEquals(null, DownloadPlan.nextRetryAt(manifest, emptySet(), setOf("a", "b", "c"), retryAt))
+    }
+
+    @Test
+    fun anEmptyRefreshDoesNotWipeADownloadedList() {
+        val before = listOf(song("a"), song("b"))
+        assertFalse(DownloadPlan.shouldApplySync(before, emptyList()))
+        assertTrue(DownloadPlan.shouldApplySync(before, listOf(song("a"))))
+        assertTrue(DownloadPlan.shouldApplySync(emptyList(), emptyList()))
+    }
+}

@@ -128,6 +128,9 @@ class DownloadManager(
     val state: StateFlow<DownloadsState> = mutableState.asStateFlow()
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
+    /** 通信の失敗で、この時刻まで取り直さない曲（worker の中だけで触る。通信が変わったら空にする）。 */
+    private val retryAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     @Volatile
     private var anyNetwork = false
     private var started = false
@@ -149,6 +152,8 @@ class DownloadManager(
         scope.launch {
             combine(network.state, settings.downloadOnAnyNetwork) { net, any -> net to any }.collect { (_, any) ->
                 anyNetwork = any
+                // 通信が変わったら、待っている曲もすぐ取り直す
+                retryAt.clear()
                 wake.trySend(Unit)
             }
         }
@@ -289,6 +294,8 @@ class DownloadManager(
         var removed = 0
         update { current ->
             val before = current.collection(kind, id) ?: return@update current
+            // 読めたのに空なら合わせない（一時的な空の応答で、取った曲を全部消さない）
+            if (!DownloadPlan.shouldApplySync(before.songs, songs)) return@update current
             val (plus, minus) = DownloadPlan.diff(before.songs, songs)
             added = plus.size
             removed = minus.size
@@ -321,8 +328,8 @@ class DownloadManager(
                     }
                     pages++
                 } while (continuation != null && pages < MAX_PLAYLIST_PAGES)
-                // 途中で読めなければ合わせない（読めたぶんだけで外すと、取った曲を消してしまう）
-                songs.takeIf { ok }
+                // 途中で読めなければ、上限のページ数で打ち切ったときも合わせない（読めたぶんだけで外すと、取った曲を消してしまう）
+                songs.takeIf { ok && continuation == null }
             }
         }
 
@@ -338,7 +345,11 @@ class DownloadManager(
         try {
             val total = settings.smartDownloadCount.first()
             val counts = playCounts.all()
-            val history = (music.history() as? CallResult.Ok)?.value?.songs.orEmpty()
+            // 読めなかったもの（通信の失敗）があるときは選び直さない（足りない材料で選ぶと、取った曲が入れ替わって消える）
+            var incomplete = false
+            val historyResult = music.history()
+            if (historyResult !is CallResult.Ok) incomplete = true
+            val history = (historyResult as? CallResult.Ok)?.value?.songs.orEmpty()
             val frequent = SmartDownloads.frequent(counts, history)
             val liked = runCatching { likedSongs.songs(likedVersion()).songs }.getOrDefault(emptyList())
             val seeds = SmartDownloads.seeds(frequent)
@@ -348,9 +359,16 @@ class DownloadManager(
                 liked.forEach { add(it.videoId) }
                 seeds.forEach { add(it.videoId) }
             }
-            val radios = seeds.map { seed -> (music.upNext(seed.videoId, QueueSession.radioPlaylistIdOf(seed.videoId)) as? CallResult.Ok)?.value?.songs.orEmpty() }
+            val radios =
+                seeds.map { seed ->
+                    val radio = music.upNext(seed.videoId, QueueSession.radioPlaylistIdOf(seed.videoId))
+                    if (radio !is CallResult.Ok) incomplete = true
+                    (radio as? CallResult.Ok)?.value?.songs.orEmpty()
+                }
             val discover = SmartDownloads.discover(radios, known)
-            val home = (music.home() as? CallResult.Ok)?.value
+            val homeResult = music.home()
+            if (homeResult !is CallResult.Ok) incomplete = true
+            val home = (homeResult as? CallResult.Ok)?.value
             val shelves = home?.shelves.orEmpty().map { shelf -> shelf.items.mapNotNull { (it as? HomeItem.SongItem)?.song } }.filter { it.isNotEmpty() }
             val mix =
                 if (shelves.sumOf { it.size } < total) {
@@ -372,8 +390,8 @@ class DownloadManager(
                     limitGb,
                 ) { id -> if (id in manualIds) 0 else store.audioFile(id)?.length() ?: SmartDownloads.ESTIMATED_SONG_BYTES }
             Log.i(WaveApplication.LOG_TAG, "smart downloads picked=${picked.size} frequent=${frequent.size} discover=${discover.size} recommended=${recommended.size}")
-            // 何も読めなかった（通信が切れた）なら、前の選びを残す
-            if (picked.isEmpty() && manifest.smart.isNotEmpty()) return
+            // 何も読めなかった・一部が読めなかった（通信が切れた）なら、前の選びを残す
+            if ((picked.isEmpty() || incomplete) && manifest.smart.isNotEmpty()) return
             if (!settings.smartDownloads.first()) return
             update { it.withSmart(picked, nowMs()) }
             mutableState.update { it.copy(failed = it.failed - picked.map { p -> p.song.videoId }.toSet()) }
@@ -412,10 +430,14 @@ class DownloadManager(
     private suspend fun worker() {
         while (true) {
             val failed = mutableState.value.failed
-            val next = DownloadPlan.missing(manifest, store.completeIds()).firstOrNull { it !in failed }
+            val complete = store.completeIds()
+            val now = nowMs()
+            val next = DownloadPlan.next(manifest, complete, failed, retryAt, now)
             if (next == null || authManager.state.value !is AuthState.LoggedIn) {
                 mutableState.update { it.copy(active = null, waitingForNetwork = false) }
-                wake.receive()
+                // 待ちの曲しか残っていなければ、いちばん早い取り直しの時刻まで待つ（それまでに状態が変われば、すぐ見直す）
+                val waitMs = DownloadPlan.nextRetryAt(manifest, complete, failed, retryAt)?.let { (it - now).coerceAtLeast(0) }
+                if (next == null && waitMs != null && authManager.state.value is AuthState.LoggedIn) withTimeoutOrNull(waitMs + 1) { wake.receive() } else wake.receive()
                 continue
             }
             if (!allowed()) {
@@ -437,10 +459,13 @@ class DownloadManager(
             store.partFile(next).takeIf { outcome != Outcome.Done }?.delete()
             mutableState.update { it.copy(active = null) }
             when (outcome) {
-                Outcome.Done -> lock.withLock { publishLocked() }
+                Outcome.Done -> {
+                    retryAt.remove(next)
+                    lock.withLock { publishLocked() }
+                }
                 Outcome.Failed -> mutableState.update { it.copy(failed = it.failed + next) }
-                // 通信の失敗: 少し待ってからやり直す（通信が変われば、すぐ見直す）
-                Outcome.Retry -> withTimeoutOrNull(RETRY_DELAY_MS) { wake.receive() }
+                // 通信の失敗: この曲だけ少し待つ（後ろの曲は先へ進む。通信が変われば、すぐ見直す）
+                Outcome.Retry -> retryAt[next] = nowMs() + RETRY_DELAY_MS
                 Outcome.Cancelled -> Unit
             }
         }

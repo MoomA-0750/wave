@@ -139,6 +139,35 @@ object DownloadPlan {
         complete: Set<String>,
     ): List<String> = manifest.wantedIds().filterNot { it in complete }
 
+    /**
+     * 次に取る曲。取れない曲（[failed]）と、通信の失敗でしばらく待つ曲（[retryAt]＝取り直してよい時刻）は飛ばして、後ろの曲へ進む
+     * （1曲が通信の失敗を繰り返しても、その後ろの曲が取れないままにならない）。
+     */
+    fun next(
+        manifest: DownloadManifest,
+        complete: Set<String>,
+        failed: Set<String>,
+        retryAt: Map<String, Long>,
+        nowMs: Long,
+    ): String? = missing(manifest, complete).firstOrNull { it !in failed && (retryAt[it] ?: Long.MIN_VALUE) <= nowMs }
+
+    /** 待ちの曲しか残っていないとき、いちばん早く取り直せる時刻。取る曲が無い・待ちの曲が無ければ null。 */
+    fun nextRetryAt(
+        manifest: DownloadManifest,
+        complete: Set<String>,
+        failed: Set<String>,
+        retryAt: Map<String, Long>,
+    ): Long? = missing(manifest, complete).filter { it !in failed }.mapNotNull { retryAt[it] }.minOrNull()
+
+    /**
+     * 一覧を読み直した結果を、目録へ合わせてよいか。読めたのに空（一時的に空の応答が返った）で、いま持っている一覧が空でないときは、
+     * 合わせない（合わせると、取った曲を全部消してしまう）。
+     */
+    fun shouldApplySync(
+        before: List<Song>,
+        after: List<Song>,
+    ): Boolean = after.isNotEmpty() || before.isEmpty()
+
     /** 丸ごとのもののうち、取り終えた曲の数と全体の数。 */
     fun progress(
         collection: DownloadedCollection,
