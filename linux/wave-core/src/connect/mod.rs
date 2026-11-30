@@ -10,6 +10,7 @@
 //! - snapshot: 引き取りのキューのスナップショットと、その検証
 //! - models: JSON の形（記録・doc・カーソル・キュー・命令・ライブラリ）
 //! - library_sync: ライブラリを中継の端末の間で合わせる
+//! - stats_sync: 聴取ログを中継の端末の間で合わせる（月ごとの塊。自分の塊にだけ書く）
 //! - arbiter: 同時に鳴らしたときに止まるかの規則
 
 pub mod arbiter;
@@ -25,6 +26,7 @@ pub mod pairing;
 pub mod relay;
 pub mod snapshot;
 pub mod socket;
+pub mod stats_sync;
 
 #[cfg(test)]
 mod interop_tests;

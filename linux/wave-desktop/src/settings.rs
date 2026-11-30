@@ -17,6 +17,8 @@ pub struct Settings {
     pub send_history: bool,
     /// この端末で聴いた記録を端末の中に残す（統計に使う。既定は入。Windows と同じ）。
     pub record_listens: bool,
+    /// 聴取ログを、同じグループのほかの端末と中継で合わせる（既定は入。切ると中継へ頼まず・書かない。ADR-0018）。
+    pub sync_listens: bool,
     /// 登録したアーティストの新作を確かめて知らせる（既定は入）。
     pub release_notices: bool,
     /// 曲名・アーティスト名・アルバム名を曲の言語のまま出す（既定は切。YouTube に2回問い合わせるため。Android と同じ）。
@@ -47,7 +49,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { smart_downloads: false, smart_download_count: DEFAULT_COUNT, smart_download_limit_gb: DEFAULT_LIMIT_GB, download_network: DownloadNetwork::Unmetered, relay_url: None, send_history: true, record_listens: true, release_notices: true, original_titles: false, search_history: Vec::new(), discord_presence: false, discord_client_id: None, library_sort: "recent".into(), library_source: "ytm".into(), library_grid: false, playlist_orders: Default::default(), right_pane_open: true, ui_language: String::new(), keep_playing_when_closed: false }
+        Self { smart_downloads: false, smart_download_count: DEFAULT_COUNT, smart_download_limit_gb: DEFAULT_LIMIT_GB, download_network: DownloadNetwork::Unmetered, relay_url: None, send_history: true, record_listens: true, sync_listens: true, release_notices: true, original_titles: false, search_history: Vec::new(), discord_presence: false, discord_client_id: None, library_sort: "recent".into(), library_source: "ytm".into(), library_grid: false, playlist_orders: Default::default(), right_pane_open: true, ui_language: String::new(), keep_playing_when_closed: false }
     }
 }
 

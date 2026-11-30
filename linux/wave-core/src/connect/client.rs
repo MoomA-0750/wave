@@ -19,6 +19,8 @@ use super::models::{
 };
 use super::snapshot::{HandoffItem, HandoffRepeat};
 use super::library_sync::{LibraryHost, LibraryReply, LibraryRequest, LibrarySync};
+use super::stats_sync::{StatsHost, StatsReply, StatsRequest, StatsSync};
+use crate::stats::StatsStorage;
 use super::relay::{RelayMessage, StateKind, StoredState};
 
 pub const TRANSFER_WAIT_MS: i64 = 3_000;
@@ -137,6 +139,8 @@ pub trait Effects {
     }
     /// ほかの端末と合わせたライブラリが届いた（手元に取り込む、ADR-0013）。
     fn library_changed(&self, _body: LibraryBody) {}
+    /// ほかの端末の聴取ログの塊が手元に入った（統計の画面を更新する、ADR-0018）。
+    fn stats_changed(&self) {}
 }
 
 struct Opened<T> {
@@ -241,6 +245,8 @@ pub struct ConnectClient {
     last_persist_ms: Option<i64>,
     /// ライブラリの同期（ADR-0013）。
     library: LibrarySync,
+    /// 聴取ログの同期（ADR-0018）。attach_stats の後だけ動く。
+    stats: Option<StatsSync>,
 }
 
 impl ConnectClient {
@@ -300,6 +306,7 @@ impl ConnectClient {
             floor_dirty: false,
             last_persist_ms: None,
             library: LibrarySync::new(),
+            stats: None,
         }
     }
 
@@ -414,6 +421,13 @@ impl ConnectClient {
             RelayMessage::State { state } => self.on_state(state),
             RelayMessage::StateOk { request_id, kind, version } => self.on_state_ok(&request_id, kind, version),
             RelayMessage::StateConflict { request_id, latest, .. } => self.on_state_conflict(&request_id, latest),
+            RelayMessage::Stats { blocks, done, more } => self.with_stats(|sync, host| sync.on_message(StatsReply::Stats { blocks, done, more }, host)),
+            RelayMessage::StatsOk { request_id, month, version } => self.with_stats(|sync, host| sync.on_message(StatsReply::Ok { request_id, month, version }, host)),
+            RelayMessage::StatsConflict { request_id, month, latest } => self.with_stats(|sync, host| sync.on_message(StatsReply::Conflict { request_id, month, latest }, host)),
+            // 聴取ログの書き込みを断られた（回数の上限・大きすぎる・容量）
+            RelayMessage::Error { code, request_id } if self.stats.as_ref().is_some_and(|s| s.owns_request(request_id.as_deref())) => {
+                self.with_stats(|sync, host| sync.on_message(StatsReply::Error { request_id, code }, host))
+            }
             RelayMessage::Error { code, request_id } => self.on_error(&code, request_id),
             RelayMessage::Yield { claim_id, yield_doc } => self.on_yield(&claim_id, &yield_doc),
             RelayMessage::Control { doc } => self.on_control(&doc),
@@ -431,6 +445,9 @@ impl ConnectClient {
     pub fn on_disconnected(&mut self) {
         self.reset_connection();
         self.library.on_disconnected();
+        if let Some(stats) = self.stats.as_mut() {
+            stats.on_disconnected();
+        }
         // 取り込む前に切れた引き取りは捨てる（つながり直した後に、古い状態から突然取り込まない）
         if self.transfer.as_ref().is_some_and(|t| !t.adopting) {
             self.fail_transfer("disconnected", None);
@@ -566,6 +583,7 @@ impl ConnectClient {
         }
         self.maybe_resume();
         self.with_library(|sync, host| sync.on_connected(host));
+        self.with_stats(|sync, host| sync.on_connected(host));
     }
 
     /// 本人が「この状態から始める」を押した（L-12）。床を捨てて新しい storeId を受け入れる。
@@ -588,6 +606,7 @@ impl ConnectClient {
         self.send(RelayMessage::StateGet {});
         self.flush();
         self.with_library(|sync, host| sync.on_connected(host));
+        self.with_stats(|sync, host| sync.on_connected(host));
     }
 
     fn on_chain(&mut self, new_records: Vec<ChainRecord>) {
@@ -674,8 +693,10 @@ impl ConnectClient {
                 // グループに入ったばかりなら、つながったときの library_get はグループの外として断られている。頼み直す
                 if joining {
                     self.with_library(|sync, host| sync.on_connected(host));
+                    self.with_stats(|sync, host| sync.on_connected(host));
                 } else {
                     self.with_library(|sync, host| sync.on_chain_updated(host));
+                    self.with_stats(|sync, host| sync.on_chain_updated(host));
                 }
             }
             ChainVerification::Fork => self.effects.event(ClientEvent::ChainForked),
@@ -1028,6 +1049,51 @@ impl ConnectClient {
     /// 手元のライブラリ（RSS の登録・聴いたところ）が変わった。中継の最新と合わせて書く（ADR-0013）。
     pub fn publish_library(&mut self, body: LibraryBody) {
         self.with_library(|sync, host| sync.publish(body, host));
+    }
+
+    /// 聴取ログの保存をつなぐ（ADR-0018）。enabled が false の間は、中継へ頼まず・書かない。つながっていれば、すぐ頼む。
+    pub fn attach_stats(&mut self, storage: Arc<dyn StatsStorage>, enabled: Box<dyn Fn() -> bool>) {
+        self.stats = Some(StatsSync::new(storage, enabled));
+        if self.welcomed {
+            self.with_stats(|sync, host| sync.on_connected(host));
+        }
+    }
+
+    /// 手元の聴取ログが変わった。しばらくまとめてから書く。
+    pub fn stats_notify_changed(&mut self) {
+        let now = self.epoch();
+        if let Some(stats) = self.stats.as_mut() {
+            stats.notify_changed(now);
+        }
+    }
+
+    /// 聴取ログの時間待ち（まとめ書き・断られた後の再開）。定期的に呼ぶ。
+    pub fn stats_tick(&mut self) {
+        self.with_stats(|sync, host| sync.tick(host));
+    }
+
+    /// 聴取ログを待たずに書く（アプリを閉じる前など）。
+    pub fn stats_flush_now(&mut self) {
+        self.with_stats(|sync, host| sync.flush_now(host));
+    }
+
+    /// 「聴取ログをほかの端末と同期」の設定が変わった。つながっていれば、頼み直す（切ったときは何もしない）。
+    pub fn stats_settings_changed(&mut self) {
+        if self.welcomed {
+            self.with_stats(|sync, host| sync.on_connected(host));
+        }
+    }
+
+    /// 聴取ログの同期が直近に断られた・開けなかった理由（記録用。値を含めない）。
+    pub fn stats_problem(&self) -> Option<String> {
+        self.stats.as_ref().and_then(|s| s.last_problem().map(String::from))
+    }
+
+    fn with_stats(&mut self, f: impl FnOnce(&mut StatsSync, &mut dyn StatsHost)) {
+        let Some(mut sync) = self.stats.take() else { return };
+        let mut host = ClientStatsHost { client: self };
+        f(&mut sync, &mut host);
+        self.stats = Some(sync);
     }
 
     /// ライブラリの同期を、この端末の鍵・鎖・送り口で動かす（同期の状態を一時的に取り出して借りを分ける）。
@@ -1800,6 +1866,41 @@ impl LibraryHost for ClientLibraryHost<'_> {
     }
     fn on_remote(&mut self, body: LibraryBody) {
         self.client.effects.library_changed(body);
+    }
+}
+
+struct ClientStatsHost<'a> {
+    client: &'a mut ConnectClient,
+}
+
+impl StatsHost for ClientStatsHost<'_> {
+    fn signer(&self) -> &dyn chain::DeviceSigner {
+        &*self.client.device
+    }
+    fn opener(&self) -> &dyn doc::KxOpener {
+        &*self.client.device
+    }
+    fn send(&mut self, request: StatsRequest) -> bool {
+        let message = match request {
+            StatsRequest::Get { have } => RelayMessage::StatsGet { have },
+            StatsRequest::Put { request_id, month, expect_version, doc } => RelayMessage::StatsPut { request_id, month, expect_version, doc: *doc },
+        };
+        self.client.send(message)
+    }
+    fn chain(&self) -> Option<&VerifiedChain> {
+        self.client.chain.as_ref()
+    }
+    fn store_id(&self) -> Option<&str> {
+        if self.client.pending_store_id.is_some() { None } else { self.client.store_id.as_deref() }
+    }
+    fn epoch_ms(&self) -> i64 {
+        self.client.epoch()
+    }
+    fn new_id(&mut self) -> String {
+        self.client.new_id()
+    }
+    fn on_remote_changed(&mut self) {
+        self.client.effects.stats_changed();
     }
 }
 

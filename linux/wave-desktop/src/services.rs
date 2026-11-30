@@ -79,7 +79,11 @@ impl Services {
         }
         // 端末の連携（中継の場所が設定にあるときだけ）
         let relay_url = downloads.settings.borrow().relay_url.clone();
-        let connect = connect::Connect::start(repo.clone(), playback.clone(), podcasts.clone(), relay_url).await;
+        let sync_listens: Rc<dyn Fn() -> bool> = {
+            let downloads = downloads.clone();
+            Rc::new(move || downloads.settings.borrow().sync_listens)
+        };
+        let connect = connect::Connect::start(repo.clone(), playback.clone(), podcasts.clone(), listens.clone(), sync_listens, relay_url).await;
         // 新作の通知は確かめるたびに設定を見る（切り替えがすぐ効く。Mac と同じ）
         let releases = {
             let downloads = downloads.clone();

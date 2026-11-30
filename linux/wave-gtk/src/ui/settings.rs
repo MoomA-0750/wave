@@ -142,9 +142,14 @@ fn play_group(app: &Rc<App>, prefs: &adw::PreferencesPage) -> adw::PreferencesGr
         .subtitle(lang::t("30 秒（短い曲は半分）聴くと 1 回と数えて、この端末の中だけに残します。「統計・再生履歴」で見られます", "A song counts once you've listened to 30 seconds (half for short ones). Stored only on this device and shown in Stats & history"))
         .active(settings.record_listens)
         .build();
+    let sync = adw::SwitchRow::builder()
+        .title(lang::t("聴取ログをほかの端末と同期", "Sync the listening log with other devices"))
+        .subtitle(lang::t("連携している端末どうしで、聴いた記録を中継を通して合わせます（暗号化され、中継は中身を読めません）。オフにすると、この端末の記録は送らず、ほかの端末の記録も受け取りません", "Keeps the listening log in step across your linked devices through the relay (encrypted; the relay can't read it). When off, this device neither sends its log nor receives others'"))
+        .active(settings.sync_listens)
+        .build();
     let erase = adw::ActionRow::builder()
         .title(lang::t("統計を全消去", "Erase all stats"))
-        .subtitle(lang::t("この端末に記録した聴取ログをすべて消します。元に戻せません", "Deletes the whole listening log recorded on this device. This can't be undone"))
+        .subtitle(lang::t("この端末に記録した聴取ログをすべて消します（同期が入なら、ほかの端末の統計からもこの端末の分が消えます）。元に戻せません", "Deletes the whole listening log recorded on this device (with sync on, this device's part disappears from other devices' stats too). This can't be undone"))
         .build();
     let erase_button = gtk::Button::builder().label(lang::t("全消去…", "Erase…")).valign(gtk::Align::Center).css_classes(["destructive-action"]).build();
     erase.add_suffix(&erase_button);
@@ -168,6 +173,7 @@ fn play_group(app: &Rc<App>, prefs: &adw::PreferencesPage) -> adw::PreferencesGr
     }
     group.add(&send_history);
     group.add(&record);
+    group.add(&sync);
     group.add(&erase);
     group.add(&notices);
     {
@@ -175,6 +181,15 @@ fn play_group(app: &Rc<App>, prefs: &adw::PreferencesPage) -> adw::PreferencesGr
         record.connect_active_notify(move |row| {
             let on = row.is_active();
             app.downloads.update_settings(|s| s.record_listens = on);
+        });
+    }
+    {
+        let app = app.clone();
+        sync.connect_active_notify(move |row| {
+            let on = row.is_active();
+            app.downloads.update_settings(|s| s.sync_listens = on);
+            // 入れたら中継へ頼み直す（切ったときは、以後頼まず・書かない）
+            app.connect.sync_listens_changed();
         });
     }
     {

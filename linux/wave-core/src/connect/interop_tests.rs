@@ -13,6 +13,8 @@ use super::device::SoftwareDevice;
 use super::doc::{self, DocOpen};
 use super::hpke;
 use super::models::*;
+use super::relay::RelayMessage;
+use super::stats_sync::StatsBody;
 use super::pairing::{self, Failure, Initiator, Responder};
 use super::snapshot::{self, HandoffDecodeResult, HandoffOrigin, HandoffRepeat, HandoffSource};
 use super::test_support::verified;
@@ -225,10 +227,46 @@ fn opens_kotlin_docs() {
                 assert!(sample_library().same_as(&library));
                 assert_eq!(plaintext, connect_json::encode(&library));
             }
+            "stats" => {
+                // 聴取ログの塊（ADR-0018）。グループのどの端末も開ける。書き直すと同じバイト
+                assert_eq!(DocKind::Stats, sealed.header.kind);
+                let body: StatsBody = connect_json::decode(plaintext).unwrap();
+                assert_eq!(1, body.v);
+                assert_eq!(plaintext, connect_json::encode(&body));
+            }
             other => panic!("知らない doc: {other}"),
         }
     }
+    // stats の doc は、Kotlin 側の試験データに足されてから検証する（無ければ飛ばす）
+    names.remove("stats");
     assert_eq!(6, names.len());
+}
+
+/// 聴取ログの命令（stats_get・stats_put・stats_ok・stats_conflict・stats）を読んで書き直すと、Kotlin と同じ JSON になる。
+/// 試験データに stats の命令が無ければ飛ばす（Kotlin 側の書き出しに足されてから効く）。
+#[test]
+fn stats_relay_messages_match_kotlin() {
+    let f = fixture();
+    let mut seen = HashSet::new();
+    for text in f["relay"].as_array().unwrap().iter().filter_map(Value::as_str) {
+        let original: Value = serde_json::from_str(text).unwrap();
+        let op = original["op"].as_str().unwrap();
+        if op != "stats" && !op.starts_with("stats_") {
+            continue;
+        }
+        let message = RelayMessage::decode(text).unwrap_or_else(|| panic!("{op} が読めない"));
+        let expected = match (&message, op) {
+            (RelayMessage::StatsGet { .. }, "stats_get") | (RelayMessage::StatsPut { .. }, "stats_put") | (RelayMessage::StatsOk { .. }, "stats_ok") => true,
+            (RelayMessage::StatsConflict { .. }, "stats_conflict") | (RelayMessage::Stats { .. }, "stats") => true,
+            _ => false,
+        };
+        assert!(expected, "{op} の型が違う");
+        let again: Value = serde_json::from_str(&message.encode()).unwrap();
+        assert_eq!(original, again, "{op} を書き直すと違う");
+        seen.insert(op.to_string());
+    }
+    // 何があるかは Kotlin 側に任せる（足されていれば、上で全部の形を確かめた）
+    eprintln!("stats ops in kotlin.json: {}", seen.len());
 }
 
 #[test]

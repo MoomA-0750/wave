@@ -218,6 +218,11 @@ impl Effects for GtkEffects {
         self.shared.podcasts.library.apply(&body);
     }
 
+    fn stats_changed(&self) {
+        // ほかの端末の聴取ログが手元に入った（統計は開くたびに読み直す）。種類だけ残す
+        eprintln!("connect-v2 stats changed");
+    }
+
     fn volume(&self, volume_percent: i32) -> bool {
         self.shared.playback.player().set_volume(f64::from(volume_percent.clamp(0, 100)) / 100.0);
         true
@@ -228,6 +233,9 @@ type Notices = RefCell<Vec<Box<dyn Fn(&str)>>>;
 
 pub struct Connect {
     shared: Rc<Shared>,
+    /// この端末の聴取ログ（中継の端末の間で合わせる、ADR-0018）と、同期の入切。
+    listens: crate::listen_store::ListenStore,
+    sync_listens: Rc<dyn Fn() -> bool>,
     device: Option<Arc<SoftwareDevice>>,
     socket: Option<RelaySocket>,
     client: RefCell<Option<ConnectClient>>,
@@ -255,13 +263,22 @@ pub struct Connect {
     mirrored: RefCell<Option<(String, Vec<QueueItem>)>>,
     /// 最後に中継へ渡したライブラリと、その時刻（聴いたところだけの変化は30秒に1回まで書く。Windows と同じ）。
     library_sent: RefCell<Option<(wave_core::connect::models::LibraryBody, Instant)>>,
+    /// 直近に記録へ残した聴取ログの問題（同じものを繰り返し書かない）。
+    stats_problem_seen: RefCell<Option<String>>,
     last_info: RefCell<ConnectInfo>,
     last_members: RefCell<Vec<MemberView>>,
 }
 
 impl Connect {
     /// relay_url が無ければ、連携を使わない（画面には「設定されていません」と出す）。
-    pub async fn start(repo: MusicRepository, playback: Rc<Playback>, podcasts: Rc<crate::podcasts::Podcasts>, relay_url: Option<String>) -> Rc<Self> {
+    pub async fn start(
+        repo: MusicRepository,
+        playback: Rc<Playback>,
+        podcasts: Rc<crate::podcasts::Podcasts>,
+        listens: crate::listen_store::ListenStore,
+        sync_listens: Rc<dyn Fn() -> bool>,
+        relay_url: Option<String>,
+    ) -> Rc<Self> {
         let shared = Rc::new(Shared {
             playback: playback.clone(),
             podcasts,
@@ -283,6 +300,8 @@ impl Connect {
         };
         let connect = Rc::new(Self {
             shared,
+            listens,
+            sync_listens,
             device,
             socket,
             client: RefCell::default(),
@@ -307,6 +326,7 @@ impl Connect {
             profile_seen_online: RefCell::default(),
             mirrored: RefCell::default(),
             library_sent: RefCell::default(),
+            stats_problem_seen: RefCell::default(),
             last_info: RefCell::default(),
             last_members: RefCell::default(),
         });
@@ -441,7 +461,10 @@ impl Connect {
             new_id: Box::new(crate::playback::new_item_id),
         };
         let effects = Box::new(GtkEffects { shared: self.shared.clone() });
-        *self.client.borrow_mut() = Some(ConnectClient::new(device, Role::Player, send, effects, clock, initial));
+        let mut client = ConnectClient::new(device, Role::Player, send, effects, clock, initial);
+        let enabled = self.sync_listens.clone();
+        client.attach_stats(Arc::new(self.listens.clone()), Box::new(move || enabled()));
+        *self.client.borrow_mut() = Some(client);
         self.seen_generation.set(Some(self.shared.repo.client().generation()));
     }
 
@@ -581,6 +604,11 @@ impl Connect {
                 }
                 let library = matches!(message, RelayMessage::Library { .. } | RelayMessage::LibraryConflict { .. });
                 self.with_client(|c| c.on_message(message));
+                if let Some(problem) = self.client.borrow().as_ref().and_then(ConnectClient::stats_problem)
+                    && self.stats_problem_seen.replace(Some(problem.clone())).as_deref() != Some(problem.as_str())
+                {
+                    eprintln!("connect-v2 stats problem={problem}");
+                }
                 if library && let Some(reason) = self.client.borrow().as_ref().and_then(ConnectClient::library_unreadable) {
                     eprintln!("connect-v2 library unreadable reason={reason}");
                 }
@@ -673,7 +701,17 @@ impl Connect {
         }
         self.maybe_send_profile();
         self.maybe_publish_library();
+        // 聴取ログ: 手元で変わったらまとめ書きを始め、待ち時間が過ぎたら書く（ADR-0018）
+        if self.listens.take_dirty() {
+            self.with_client(ConnectClient::stats_notify_changed);
+        }
+        self.with_client(ConnectClient::stats_tick);
         self.changed();
+    }
+
+    /// 設定の「聴取ログをほかの端末と同期」が変わった。入れたら中継へ頼み直す。
+    pub fn sync_listens_changed(self: &Rc<Self>) {
+        self.with_client(ConnectClient::stats_settings_changed);
     }
 
     /// RSS の登録・外したはすぐ、聴いたところだけの変化は30秒に1回まで、中継に合わせる（ADR-0013）。

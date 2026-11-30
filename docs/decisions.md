@@ -1648,3 +1648,19 @@
   - 正解の付いたデータが無いので精度は測っていない（手で選んだ 29 件は全部「見つからない」からの選択で、自動一致の正誤の材料にならない）。境目は 1 行（`HighConfidence`）で変えられる。低い側の 321 件は確認画面で区分として足せる
 - 古い作業（`WriteOrigins` 無しで書き込み開始済み）は今までどおり全部（読み込み以外）を書く。`AutoLow` もそこに含む
 - 交換形式の `origin` に `autolow` が増える（互換: 知らない origin を読んだ側は、`Imported` の `ImportedOrigin` に文字列で残すだけ）
+
+
+## 2026-11-30 Linux の聴取ログの SQLite 化と中継への同期（ADR-0018）
+
+- 設計は `docs/relay-sqlite-stats-design.md`（§2・§4・§7）。Windows の `StatsSync`・`ListenDb` と同じ流れ・同じ塊の形・同じ版/CAS/置き換えの決まりを Rust に移した。夜間の仮決定で、戻せる
+- 作りの切り方: 同期（`wave-core` の `connect/stats_sync.rs`）は中継のメッセージにも保存にも依らず、`StatsHost`（鍵・一覧・送り口・storeId）と `StatsStorage`（保存の窓口。`wave-core/src/stats/storage.rs`）を受ける。保存は Linux では `wave-desktop` の `ListenStore`（SQLite）、試験では `MemoryStatsStorage`。`library_sync.rs` と同じく `client.rs` が `ClientStatsHost` で借りを分ける
+- 依存: `rusqlite` に `bundled` を付けた（`wave-desktop`。`Cargo.lock` は `cc` が増えるだけ）。ブラウザの cookie を読む `browser_login.rs` が前から使っていた rusqlite と同じ crate なので、システムの sqlite に依らなくなる
+- 表: `listens`・`remote_listens`・`sync_state(block_device, month, version, content_hash, store_id, members_hash)`・`meta`。`sync_state.month` には塊のキー（`YYYY-MM[.N]`）を入れる。旧 jsonl の移行は 1 トランザクション、完了印（`meta.ready`）は最後、その後に `.migrated` へ改名（途中で落ちたら次の起動でやり直し。壊れた行は飛ばす）。件数の上限（30 万）は DB では外した
+- 統計の読み出しは「自分の記録 ∪ ほかの端末の記録」を ID で重複除去した写しをメモリに持ち、書き込みのたびに捨てる（統計ページが何度も呼ぶため）
+- 「手元で変わった」の合図は `ListenStore::take_dirty`。`Connect` の 1 秒の `on_tick` が拾って `stats_notify_changed`（30 秒のデバウンス）→ `stats_tick` で書く。コールバックを足さなかったのは、記録する側（再生・取り込み）を `Connect` に依存させないため
+- デバウンスは「最後の変更から 30 秒」（Windows と同じ）。取り込みが続くと書き出しが延びる。アプリ終了前の書き出しは入れていない（次の起動の全走査で追いつく）
+- `error` の受け取り: `requestId` が書き込み中のものと一致する `error` だけ `StatsSync` へ回す。それ以外は今までの `on_error` のまま
+- 設定 `sync_listens`（既定は入）を足した。切ると `stats_get` も送らない。入れ直したときは `stats_settings_changed` で頼み直す。
+- 互換の試験: `interop_tests.rs` に、Kotlin の `kotlin.json` の `relay` に stats の命令があれば読んで書き直して同じ JSON になる試験と、`docs` に `stats` があれば開いて同じバイトに書き直せる検証を足した。無ければ飛ばす（別の担当が足した後に効く）
+- 未確認: 実際の中継（未入れ替え）への接続、GTK の設定画面の見た目、統計ページがほかの端末の塊の到着で更新されること（今は開き直すまで）
+

@@ -1,12 +1,12 @@
 //! 中継 v2 のメッセージ（/v2/connect、/v2/pair。判別子は op）。Windows の RelayV2・Android の RelayV2 と同じ JSON。
 //! 中継は SealedDoc の中身を読まない。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::models::{ChainRecord, DocKind, LibraryState, SealedDoc};
+use super::models::{ChainRecord, DocKind, LibraryState, SealedDoc, StatsBlock};
 
 /// 状態の種類（中継が版を持つもの）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -145,6 +145,41 @@ pub enum RelayMessage {
         state: Option<LibraryState>,
     },
 
+    // --- 聴取ログ（ADR-0018）。stats_get を送った接続にだけ配る ---
+    /// have は端末が持っている塊の版（キーは `端末ID/月`）。中継は版の違うものだけ `stats` で返す。
+    StatsGet {
+        #[serde(default)]
+        have: BTreeMap<String, i64>,
+    },
+    /// 自分の塊を書く。中継は送り手の端末 ID の塊にだけ書く。版の CAS。
+    StatsPut {
+        request_id: String,
+        month: String,
+        expect_version: i64,
+        doc: SealedDoc,
+    },
+    StatsOk {
+        request_id: String,
+        month: String,
+        version: i64,
+    },
+    StatsConflict {
+        request_id: String,
+        month: String,
+        #[serde(default)]
+        latest: Option<StatsBlock>,
+    },
+    /// stats_get の返事（何通かに分け、最後が done=true）と、ほかの端末が書いたときの配信（1 塊・done=true）。
+    Stats {
+        #[serde(default)]
+        blocks: Vec<StatsBlock>,
+        #[serde(default = "default_true")]
+        done: bool,
+        /// 返事の上限で打ち切った（最後の通だけ true。端末は have を更新してもう一度 stats_get を送る）。
+        #[serde(default)]
+        more: bool,
+    },
+
     // --- 再生を始める・引き取る ---
     Claim {
         claim_id: String,
@@ -214,6 +249,10 @@ pub enum RelayMessage {
     },
 }
 
+fn default_true() -> bool {
+    true
+}
+
 impl RelayMessage {
     pub fn encode(&self) -> String {
         serde_json::to_string(self).expect("relay messages are plain data")
@@ -236,6 +275,21 @@ mod tests {
         assert_eq!(RelayMessage::StateGet {}.encode(), r#"{"op":"state_get"}"#);
         let error = RelayMessage::decode(r#"{"op":"error","code":"not_active","requestId":"r1"}"#).unwrap();
         assert_eq!(error, RelayMessage::Error { code: "not_active".into(), request_id: Some("r1".into()) });
+    }
+
+    #[test]
+    fn stats_messages_use_the_shared_json_shape() {
+        let get = RelayMessage::StatsGet { have: BTreeMap::from([("dev/2025-10".to_string(), 3)]) }.encode();
+        assert_eq!(get, r#"{"op":"stats_get","have":{"dev/2025-10":3}}"#);
+        assert_eq!(RelayMessage::decode(r#"{"op":"stats_get"}"#), Some(RelayMessage::StatsGet { have: BTreeMap::new() }));
+        assert_eq!(RelayMessage::decode(r#"{"op":"stats"}"#), Some(RelayMessage::Stats { blocks: vec![], done: true, more: false }));
+        assert_eq!(RelayMessage::Stats { blocks: vec![], done: false, more: true }.encode(), r#"{"op":"stats","blocks":[],"done":false,"more":true}"#);
+        assert_eq!(
+            RelayMessage::StatsOk { request_id: "r".into(), month: "2025-10".into(), version: 2 }.encode(),
+            r#"{"op":"stats_ok","requestId":"r","month":"2025-10","version":2}"#
+        );
+        let conflict = RelayMessage::decode(r#"{"op":"stats_conflict","requestId":"r","month":"2025-10","latest":null}"#).unwrap();
+        assert_eq!(conflict, RelayMessage::StatsConflict { request_id: "r".into(), month: "2025-10".into(), latest: None });
     }
 
     #[test]

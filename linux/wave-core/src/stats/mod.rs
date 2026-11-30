@@ -5,12 +5,14 @@ pub mod date;
 pub mod history_import;
 pub mod log;
 pub mod spotify_import;
+pub mod storage;
 pub mod summary;
 pub mod takeout_import;
 
 use serde::{Deserialize, Serialize};
 
 pub use date::{Day, Fixed, Utc, Zone};
+pub use storage::{MemoryStatsStorage, StatsStorage, SyncRow, month_of};
 pub use summary::{Ranked, StatsPeriod, StatsSummary};
 
 pub const SOURCE_YOUTUBE_MUSIC: &str = "ytm";

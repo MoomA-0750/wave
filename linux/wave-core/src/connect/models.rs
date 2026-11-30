@@ -109,6 +109,9 @@ pub enum DocKind {
     /// ライブラリ（RSS で登録した番組・聴いたところ、ADR-0013）。グループのどの端末も書ける。
     #[serde(rename = "library")]
     Library,
+    /// 聴取ログの塊（ADR-0018）。グループのどの端末も、自分の塊だけを書ける。
+    #[serde(rename = "stats")]
+    Stats,
 }
 
 impl DocKind {
@@ -120,6 +123,7 @@ impl DocKind {
             DocKind::Command => "Command",
             DocKind::Profile => "Profile",
             DocKind::Library => "Library",
+            DocKind::Stats => "Stats",
         }
     }
 }
@@ -488,6 +492,17 @@ pub struct LibraryState {
     pub version: i64,
     pub doc: SealedDoc,
     pub store_id: String,
+}
+
+/// 中継が預かる聴取ログの塊 1 つ（ADR-0018）。device_id はその塊を書いた端末、month は `YYYY-MM`（長いときは `YYYY-MM.N`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatsBlock {
+    pub device_id: String,
+    pub month: String,
+    pub version: i64,
+    pub doc: SealedDoc,
+    pub received_at_server_ms: i64,
 }
 
 /// ペアリングの Confirm に入れる拡張（グループの ID・一覧の頭・storeId・版の床。秘密を入れない）。Windows 版では ConnectClient.JoinInfo。
