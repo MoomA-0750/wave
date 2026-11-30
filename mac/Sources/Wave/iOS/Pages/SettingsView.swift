@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var aiConfigured = AppServices.ai.configured
     @State private var confirmLogout = false
     @State private var confirmDeleteDownloads = false
+    @State private var confirmEraseStats = false
     /// Claude の中継の接続の QR をカメラで読んでいる（Android と同じ。貼り付けも残す）。
     @State private var scanningAi = false
     @State private var account = AppServices.account!
@@ -42,6 +43,16 @@ struct SettingsView: View {
                 .onChange(of: recordListens) { _, v in
                     AppServices.settings.recordListens = v
                     AppServices.settings.save()
+                }
+                Button(role: .destructive) { confirmEraseStats = true } label: {
+                    SettingsLabel(title: L.t("統計を全消去", "Erase all stats"),
+                                  detail: L.t("この iPhone に記録した聴取ログをすべて消します。元に戻せません", "Deletes the whole listening log recorded on this iPhone. This can't be undone"))
+                }
+                .confirmationDialog(L.t("統計を全消去しますか？", "Erase all stats?"), isPresented: $confirmEraseStats, titleVisibility: .visible) {
+                    Button(L.t("全消去", "Erase"), role: .destructive) { AppServices.listens.clear() }
+                    Button(L.t("キャンセル", "Cancel"), role: .cancel) {}
+                } message: {
+                    Text(L.t("この iPhone の聴取ログをすべて消します。Spotify・YouTube Music から取り込んだ履歴も消えます。元に戻せません", "This deletes the whole listening log on this iPhone, including history imported from Spotify or YouTube Music. This can't be undone"))
                 }
                 Toggle(isOn: $liveActivity) {
                     SettingsLabel(title: L.t("ロック画面の再生中（Live Activity）", "Lock Screen player (Live Activity)"),
