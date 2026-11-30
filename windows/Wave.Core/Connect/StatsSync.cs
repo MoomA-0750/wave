@@ -44,6 +44,7 @@ public sealed class StatsSync(
     private string? inflight;
     private string? inflightKey;
     private string? inflightHash;
+    private byte[]? inflightPlain;
     private long? dueAt;
     private long retryAt;
 
@@ -150,7 +151,11 @@ public sealed class StatsSync(
                 if (error.RequestId != inflight || inflightKey is null) return;
                 LastProblem = error.Code;
                 // 回数の上限は待ってやり直す。それ以外（大きすぎる・容量・形）は、この接続では書き直さない
-                if (error.Code == "rate_limited") retryAt = epochMs() + 61_000;
+                if (error.Code == "rate_limited")
+                {
+                    retryAt = epochMs() + 61_000;
+                    if (inflightPlain is not null && inflightHash is not null) queue[inflightKey] = (inflightPlain, inflightHash);
+                }
                 else blocked.Add(inflightKey);
                 Clear();
                 Flush();
@@ -163,6 +168,7 @@ public sealed class StatsSync(
         inflight = null;
         inflightKey = null;
         inflightHash = null;
+        inflightPlain = null;
     }
 
     private string MembersHash() => Hash(System.Text.Encoding.UTF8.GetBytes(string.Join(",", (chain()?.Members.Keys ?? (IEnumerable<string>)[]).OrderBy(k => k, StringComparer.Ordinal))));
@@ -310,6 +316,7 @@ public sealed class StatsSync(
             inflight = requestId;
             inflightKey = key;
             inflightHash = item.Hash;
+            inflightPlain = item.Plain;
             queue.Remove(key);
             return;
         }
