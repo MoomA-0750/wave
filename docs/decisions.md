@@ -1626,3 +1626,12 @@
 - プレイリストは `Done["playlist:N"]` で丸ごと済みにせず、曲ごとの `WriteLog` で済みを見る（区分をあとから足せるように）。
 - 実データ（to-fu の 7933 件）で書き出しを確認: 自動 7573・Claude 5・手 30・要確認 325。書き込みは行っていない。
 
+
+## 2026-11-30 中継の SQLite 化と統計の同期（ADR-0018 の実装の順 2〜4）
+
+- 設計は `docs/relay-sqlite-stats-design.md`。実装前に change-reviewer（独立）に通し、指摘 16 点を反映した（§7）。夜間の仮決定で、戻せる
+- 中継の保存を SQLite（WAL・synchronous=FULL）にし、表にグループ ID を入れた。動くのは 1 グループだけ（複数のグループの行がある DB は起動しない）。JSON は初回に 1 トランザクションで移して `.migrated` に残す。「DB がある」の判定は `meta.storeId` の有無（途中で落ちた移行は移し直す）。`household-reset` はグループ ID を取り、storeId も消す（今と同じ。端末に「作り直された」が出る）
+- 統計の塊: `stats_get/put/ok/conflict/stats`。自分の塊にだけ版の CAS で書く。受け取りは `(端末, 月)` ごとに丸ごと置き換え。署名された見出しの version を覚えた版と比べ、古い塊は捨てる。入口の上限（暗号文 90 万文字・グループ 256MB・書き込み 60 回/分・stats_get 10 回/分と 32MB で打ち切って `more`）
+- 平文の上限 1MB・フレームの上限 120 万文字に収めるため、月の塊は本文約 500KB で `YYYY-MM.N` に分ける
+- 見送り: 複数のグループの実行時の取り扱い・招待コード・接続の回数（IP）・外した端末の塊の削除・古い月の集計への畳み込み・他の OS（Mac/Android/Linux）の同期と保存形式
+- Windows の listens.json（30MB）は SQLite（listens.db）へ。to-fu で起動して移行を確認した（元は `listens.json.migrated`）
