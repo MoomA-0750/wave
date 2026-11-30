@@ -19,6 +19,7 @@ public sealed partial class SettingsPage : Page
         OriginalTitlesSwitch.IsOn = AppServices.Settings.OriginalTitles;
         KeepPlayingSwitch.IsOn = AppServices.Settings.KeepPlayingWhenClosed;
         RecordListensSwitch.IsOn = AppServices.Settings.RecordListens;
+        SyncListensSwitch.IsOn = AppServices.Settings.SyncListens;
         DiscordSwitch.IsOn = AppServices.Settings.DiscordPresence;
         DiscordIdBox.Text = AppServices.Settings.DiscordClientId ?? "";
         DiscordStateText.Text = DiscordState();
@@ -195,6 +196,13 @@ public sealed partial class SettingsPage : Page
         AppServices.Settings.Save();
     }
 
+    private void OnSyncListensToggled(object sender, RoutedEventArgs e)
+    {
+        if (AppServices.Settings.SyncListens == SyncListensSwitch.IsOn) return;
+        AppServices.Settings.SyncListens = SyncListensSwitch.IsOn;
+        AppServices.Settings.Save();
+    }
+
     /// <summary>聴取ログを全部消す（元に戻せないので、確かめてから）。</summary>
     private async void OnEraseStats(object sender, RoutedEventArgs e)
     {
@@ -209,7 +217,7 @@ public sealed partial class SettingsPage : Page
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         AppServices.Listens.Clear();
-        AppPaths.Log("stats erased");
+        AppPaths.Log("stats erased (the relay copy is overwritten with empty blocks when connected)");
     }
 
     private void OnOriginalTitlesToggled(object sender, RoutedEventArgs e)

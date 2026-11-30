@@ -186,6 +186,19 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="2">
+                    <TextBlock Text="{x:Bind app:L.T('聴取ログをほかの端末と同期', 'Sync the listening log with other devices')}" />
+                    <TextBlock Text="{x:Bind app:L.T('グループの端末の間で、聴いた記録を暗号化して中継に預け、統計を同じにします。切ると、記録を中継へ送らず、ほかの端末の分も受け取りません', 'Stores your listening log encrypted on the relay so every device in the group shows the same Stats. Turn it off to stop sending and receiving')}" Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" MaxLines="3" />
+                </StackPanel>
+                <ToggleSwitch x:Name="SyncListensSwitch" Grid.Column="1" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Toggled="OnSyncListensToggled" />
+            </Grid>
+
+            <Grid ColumnSpacing="12" Padding="{StaticResource KasanePadding4}" CornerRadius="{StaticResource WaveCardCornerRadius}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
                     <TextBlock Text="{x:Bind app:L.T('統計を全消去', 'Erase all stats')}" />
                     <TextBlock Text="{x:Bind app:L.T('この端末に記録した聴取ログをすべて消します。元に戻せません', 'Deletes the whole listening log recorded on this device. This can^'t be undone')}" Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" MaxLines="3" />
                 </StackPanel>

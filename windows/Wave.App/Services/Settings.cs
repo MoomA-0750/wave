@@ -13,6 +13,8 @@ public sealed class Settings
     public bool SendHistory { get; set; } = true;
     /// <summary>この端末で聴いた記録を統計のために残す（ADR-0018）。</summary>
     public bool RecordListens { get; set; } = true;
+    /// <summary>聴取ログを中継のグループの端末と同期する（既定は入。ADR-0018）。</summary>
+    public bool SyncListens { get; set; } = true;
     public bool RightPaneOpen { get; set; } = true;
     /// <summary>登録したアーティストの新作を通知で知らせる（アプリが動いている間。Android と同じく既定はオン）。</summary>
     public bool ReleaseNotices { get; set; } = true;

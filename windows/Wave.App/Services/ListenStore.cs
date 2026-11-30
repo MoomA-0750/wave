@@ -1,113 +1,59 @@
-using System.Text.Json;
 using Wave.Core.Stats;
 
 namespace Wave.App.Services;
 
 /// <summary>
-/// この端末の聴取ログ（ADR-0018 の 4）。端末の中に先に保存する。保存先は %LOCALAPPDATA%\wave\listens.json。
-/// 中継への同期（stats_*）は次の段階。記録の入切は設定の `RecordListens`（既定は入）。
+/// この端末の聴取ログ（ADR-0018 の 4）。端末の中に先に保存する。保存先は %LOCALAPPDATA%\wave\listens.db（SQLite。追加は 1 行の INSERT）。
+/// 以前の listens.json があれば、最初の起動で 1 回だけ移して .migrated に残す。壊れていれば .corrupt に退けて作り直す。
+/// 中継への同期は <see cref="Db"/> を ConnectClient.AttachStats に渡す。記録の入切は設定の `RecordListens`（既定は入）。
 /// </summary>
 public sealed class ListenStore
 {
-    private const int Limit = 300_000;
-
-    private sealed class Persisted
-    {
-        public string DeviceId { get; set; } = "";
-        public List<ListenEntry> Entries { get; set; } = [];
-    }
-
     private readonly object gate = new();
-    private readonly string path = Path.Combine(AppPaths.Data, "listens.json");
-    private Persisted data;
+
+    public ListenDb Db { get; }
+
+    /// <summary>自分の記録が変わった（中継へ書く合図）。</summary>
+    public event Action? Changed;
 
     public ListenStore()
     {
+        var path = Path.Combine(AppPaths.Data, "listens.db");
+        var json = Path.Combine(AppPaths.Data, "listens.json");
         try
         {
-            data = File.Exists(path) ? JsonSerializer.Deserialize<Persisted>(File.ReadAllText(path)) ?? new() : new();
+            Db = new ListenDb(path, json);
         }
-        catch (Exception e) when (e is IOException or JsonException)
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidDataException)
         {
-            data = new();
-        }
-        if (data.DeviceId.Length == 0) data.DeviceId = Guid.NewGuid().ToString("N");
-        // 取り込み済みの Spotify の端末名のゆれ（OS / osx / ios など）をそろえる
-        var changed = false;
-        for (var i = 0; i < data.Entries.Count; i++)
-        {
-            var fixedId = SpotifyHistoryImport.NormalizeDevice(data.Entries[i].DeviceId);
-            if (fixedId == data.Entries[i].DeviceId) continue;
-            data.Entries[i] = data.Entries[i] with { DeviceId = fixedId };
-            changed = true;
-        }
-        if (changed)
-        {
-            try { File.WriteAllText(path, JsonSerializer.Serialize(data)); }
-            catch (IOException) { }
+            // 壊れた listens.json は、消さずに退けて空の記録から始める（気づけるよう記録に残す）
+            File.Move(json, json + ".corrupt", overwrite: true);
+            AppPaths.Log("listen store: listens.json is corrupt, moved aside");
+            Db = new ListenDb(path, json);
         }
     }
 
-    public string DeviceId => data.DeviceId;
+    public string DeviceId => Db.DeviceId;
 
-    public IReadOnlyList<ListenEntry> Entries
-    {
-        get
-        {
-            lock (gate) return data.Entries.ToList();
-        }
-    }
+    public IReadOnlyList<ListenEntry> Entries => Db.Entries;
 
     /// <summary>1回聴いた（30秒か曲長の半分に達した）。</summary>
     public void Record(Wave.Core.Music.Song song, int listenedSeconds)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var entry = new ListenEntry(
-            $"{data.DeviceId}:{now}:{song.VideoId}", data.DeviceId, song.VideoId, song.Title, song.ArtistsText, song.Album?.Title,
+            $"{Db.DeviceId}:{now}:{song.VideoId}", Db.DeviceId, song.VideoId, song.Title, song.ArtistsText, song.Album?.Title,
             song.DurationSeconds, now, Math.Max(0, listenedSeconds), ListenStats.SourceOf(song.VideoId));
-        string json;
-        lock (gate)
-        {
-            if (data.Entries.Any(e => e.Id == entry.Id)) return;
-            data.Entries.Add(entry);
-            if (data.Entries.Count > Limit) data.Entries.RemoveRange(0, data.Entries.Count - Limit);
-            json = JsonSerializer.Serialize(data);
-        }
-        _ = Task.Run(() =>
-        {
-            try
-            {
-                lock (gate) File.WriteAllText(path, json);
-            }
-            catch (IOException)
-            {
-            }
-        });
+        if (Db.Add(entry)) Changed?.Invoke();
     }
 
     /// <summary>外から来た記録（YouTube の履歴など）を足す。同じ ID は足さない。足した件数を返す。</summary>
     public int Import(IReadOnlyList<ListenEntry> incoming)
     {
-        string json;
-        int added;
-        lock (gate)
-        {
-            var known = data.Entries.Select(e => e.Id).ToHashSet();
-            var fresh = incoming.Where(e => known.Add(e.Id)).ToList();
-            if (fresh.Count == 0) return 0;
-            data.Entries.AddRange(fresh);
-            data.Entries.Sort((a, b) => a.PlayedAtMs.CompareTo(b.PlayedAtMs));
-            if (data.Entries.Count > Limit) data.Entries.RemoveRange(0, data.Entries.Count - Limit);
-            json = JsonSerializer.Serialize(data);
-            added = fresh.Count;
-        }
-        try
-        {
-            lock (gate) File.WriteAllText(path, json);
-        }
-        catch (IOException)
-        {
-        }
+        // 手元に同じ ID（自分の記録・ほかの端末から来たもの）があれば足さない
+        var known = Db.Entries.Select(e => e.Id).ToHashSet();
+        var added = Db.AddMany(incoming.Where(e => known.Add(e.Id)));
+        if (added > 0) Changed?.Invoke();
         return added;
     }
 
@@ -122,14 +68,14 @@ public sealed class ListenStore
         {
             string K(ListenEntry e) => e.Title + "\u0001" + e.Artist;
             var byKey = new Dictionary<string, List<ListenEntry>>();
-            foreach (var e in data.Entries.Where(e => e.Source == ListenStats.SourceSpotifyImport))
+            foreach (var e in Db.OwnWhereSource(ListenStats.SourceSpotifyImport))
             {
                 if (!byKey.TryGetValue(K(e), out var list)) byKey[K(e)] = list = [];
                 list.Add(e);
             }
             var drop = new HashSet<string>();
             var fresh = new List<ListenEntry>();
-            var known = data.Entries.Select(e => e.Id).ToHashSet();
+            var known = Db.Entries.Select(e => e.Id).ToHashSet();
             foreach (var e in incoming)
             {
                 if (known.Contains(e.Id)) continue;
@@ -142,44 +88,23 @@ public sealed class ListenStore
                 }
                 fresh.Add(e);
             }
-            if (drop.Count > 0) data.Entries.RemoveAll(e => drop.Contains(e.Id));
+            if (drop.Count > 0) Db.Remove(drop);
             return Import(fresh);
         }
     }
 
-    /// <summary>条件に合う記録を消す（取り込みの作り直し用）。消した件数を返す。</summary>
+    /// <summary>条件に合う自分の記録を消す（取り込みの作り直し用）。消した件数を返す。</summary>
     public int RemoveWhere(Func<ListenEntry, bool> match)
     {
-        lock (gate)
-        {
-            var removed = data.Entries.RemoveAll(e => match(e));
-            if (removed > 0)
-            {
-                try
-                {
-                    File.WriteAllText(path, JsonSerializer.Serialize(data));
-                }
-                catch (IOException)
-                {
-                }
-            }
-            return removed;
-        }
+        var removed = Db.Remove(Db.OwnEntriesAll().Where(match).Select(e => e.Id).ToList());
+        if (removed > 0) Changed?.Invoke();
+        return removed;
     }
 
-    /// <summary>端末の中の聴取ログを全部消す（設定の「統計を全消去」）。</summary>
+    /// <summary>端末の中の自分の記録を全部消す（設定の「統計を全消去」）。中継の自分の塊は、同期が空の塊で書き直す。</summary>
     public void Clear()
     {
-        lock (gate)
-        {
-            data.Entries.Clear();
-            try
-            {
-                File.WriteAllText(path, JsonSerializer.Serialize(data));
-            }
-            catch (IOException)
-            {
-            }
-        }
+        Db.Clear();
+        Changed?.Invoke();
     }
 }

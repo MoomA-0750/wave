@@ -214,6 +214,7 @@ public sealed class ConnectService
                     if (client is not { } engine) return;
                     CheckLoginGeneration(engine);
                     engine.Tick();
+                    engine.Stats?.Tick();
                     RefreshInfo();
                     if (engine.HouseholdId is { } household) RefreshAccountTagIfNeeded(household);
                 });
@@ -330,6 +331,10 @@ public sealed class ConnectService
         }
         client = new ConnectClient(keys!, keys!, Role.Player, Send, new Effects(this), () => clock.ElapsedMilliseconds, () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), () => Guid.NewGuid().ToString(), initial);
         seenGeneration = AppServices.Client.Generation;
+        // 聴取ログの同期（ADR-0018）。記録が変わったら、まとめ書きの合図を出す
+        client.AttachStats(AppServices.Listens.Db, () => AppServices.Settings.RecordListens && AppServices.Settings.SyncListens);
+        AppServices.Listens.Changed -= OnListensChanged;
+        AppServices.Listens.Changed += OnListensChanged;
         // 新しい ConnectClient は手元のライブラリを知らないので、今のものを渡す（つながって中継の版を知ってから書く）
         PublishLibrary(AppServices.FeedLibrary.State);
         RefreshInfo();
@@ -347,6 +352,8 @@ public sealed class ConnectService
     private long libraryPending;
 
     /// <summary>登録・外した印の変化はすぐ、聴いたところだけの変化は30秒に1回まで書く（作業スレッドで呼ぶ）。</summary>
+    private void OnListensChanged() => Post(() => client?.Stats?.NotifyChanged());
+
     private void OnFeedLibraryChanged()
     {
         var state = AppServices.FeedLibrary.State;
