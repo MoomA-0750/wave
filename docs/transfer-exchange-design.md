@@ -126,3 +126,22 @@
 - 要確認を既定で書き込みから外す（仮決定。区分のチェックで入れられる）
 - Claude が選んだ要確認（`AiPicked` かつ Review）も `claude` 区分に入れる（仮決定）
 - SQLite 形式は作らない（JSON のみ。件数が桁違いに増えたら版 2 で検討）
+
+## 8. 改訂（change-reviewer の指摘の反映。§2〜5 と食い違うときは本節が優先）
+
+レビューの指摘 11 点への対応。実装は本節に従う。
+
+1. **プレイリストの済みの判定**: `Done["playlist:N"]` を「丸ごと飛ばす」印に使うのをやめる。プレイリストは、計画の曲（区分で絞ったあと）のうち `WriteLog` に `plsong:N:<videoId>` が Written・Already で無いものがあれば計画に載せる。書くときは今までどおり、入っている曲を読んで足りない曲だけを足す。これで、あとから区分を足しても曲が増え、再開とも矛盾しない。`Summarize` の曲数は `WriteLog` の plsong（Written・Already）から数える。
+2. **確認なしに書く経路**: `SpotifyTransfer.WriteAsync` は、確認画面で本人が承認した `TransferPlan`（確認画面が見せた計画そのもの）を引数に取り、`TransferRunner.WriteAsync(session, plan, …)` はその計画だけを書く（中で作り直さない。書く直前に `IsDone` で済みを除くだけ）。DEBUG の `transfer-write` は確認画面を出すだけの `DebugConfirm` と同じにする（直接は書かない）。`skipConfirm` は削除する。
+3. **インポートを信じない**: インポートした項目は `TransferItem.Imported = true` とし、出どころは `imported`（区分の 1 つ。**既定では書かない**。確認画面で本人がチェックすれば書ける）。`Manual`・`AiPicked` はインポートでは立てない（`origin` は `Imported` と元の出どころを `ImportedOrigin` 文字列で持つだけ）。`createdPlaylistId`・`writes[]` は取り込まない。`ShareMatches`（統計のキャッシュへの上書き）は `Imported` の項目を対象から外す。本人が見直しで選び直した（`Choose`）・再度突き合わせた（`SetCandidates`）項目は `Imported` を外す。
+4. **古いセッション**: `WriteOrigins` が JSON に無い（null）ときは、`Stage` が Writing・Finished か `Done` が空でなければ「今までの動き」＝ auto・claude・manual・review を全部入れる。そうでなければ既定（auto・claude・manual）。完了画面は、選ばなかった区分の件数も出す（「要確認 N 件は書いていません」）。
+5. **往復で落とさない**: 交換形式の候補に `thumbnailUrl`・`kind`（song・music_video・user_video…）・`durationSeconds`・`sure`・`score`、項目に `aiTried`・`aiNote` を足す。`Missing`・`Readable` は collections.playlists に残す。
+6. **plsong の Written・Already**: プレイリストを作るとき一緒に渡した曲は Written。続きの足し直しで、書く前から入っていた曲は Already（重複のスキップ）、足して入った曲は Written、入らなかった曲は Failed。計画の段階で同じ videoId にまとめた曲は、記録を 1 行にする（別の項目が同じ ID を指すのは 7 の規則）。
+7. **同じ ID を指す複数の項目**: 出どころは強い順に manual > claude > auto > review > imported で 1 つに決める。`Breakdown`・`WriteLog.Origin` は ID（曲・アルバム・アーティスト）ごとに 1 回数える。
+8. **`excluded` は出どころでなく別の印**: `TransferOrigin.Of(item)` は `Excluded` を見ずに導く（manual・claude・auto・review・imported・none）。`excluded` は項目の別のブール値。交換形式の `origin` は Of の値、`excluded` は別の項目のまま。
+9. **`writes[]`**: 書き出しは `WriteLog`（plsong・like・album・artist）だけから出す。`WriteLog` が無い（古い）セッションでは、`Done` の like・album・artist から `origin` 不明（`"unknown"`）で補う。
+10. **アーティストの ID**: `idType` は `browseId`（wave が持っているのは検索結果の browseId）。`channelId` は書かない。
+11. **鍵の突き合わせ**: `key` の作り方（NFKC・小文字・かたかなをひらがなに・文字と数字だけ。`t:タイトル|最初のアーティスト|アルバム`、`a:…|…`、`r:…`）を `docs` の本節に明記し、`source` の中身（title・artists・album）でも同じ鍵を作り直して突き合わせる（`key` が合わなくても `source` から作った鍵が合えば使う）。インポートで合わなかった件数を返す。
+12. **Claude の要確認**: `AiPicked` でも Status が Review のもの（Claude も迷ったもの）は `review` に入れる。`claude` 区分は Status が Matched のものだけ（理由: 要確認を既定で外す方針と食い違わせない）。
+
+本人の判断が要る仮決定（確認一覧に積む）: 要確認を既定で書かない／Claude が迷ったものは要確認／インポートは別区分で既定は書かない／古いセッションは今までの動きを保つ。
