@@ -1,6 +1,6 @@
 # 引き継ぎ（今の状態）
 
-更新: 2026-11-30 夜（Spotify 移行の書き込み区分の選択・交換形式・統計の全消去を入れた後。ios-app に未 push の commit が約 35 件ある）（ブランチ ios-app）
+更新: 2026-11-30 深夜（中継の SQLite 化・stats_* 同期・Windows の聴取ログ SQLite 化を入れた後。ios-app に未 push の commit が約 45 件ある）（ブランチ ios-app）
 
 ## 目的
 
@@ -122,6 +122,14 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 - 実装後の独立レビュー（change-reviewer）の指摘を直した: 書き込みボタンは選んでいない区分に書けるものがあれば押せる／読み込みは外した項目を保ち「見つからない」に候補を選ばず壊れた JSON は黙って error を返す／プレイリストの曲は書いた分から記録／Claude が選び直したら読み込みの印を外す／書き出しの origin は読み込んだものを imported にして元を importedOrigin に分ける。Core 試験 364 件通過
 - appshelf: Windows・Android・時計・Linux x86_64・macOS・iOS を載せた（11-30 11:xx。Linux aarch64 は cramgent に ssh が通らず未）
 - 残り: 他の OS に書き込み区分・交換形式（Windows だけに移行機能がある）、中継の SQLite 化と `stats_*` 同期、listens.json の SQLite 化
+
+### 11-30 深夜: 中継の SQLite 化と統計の同期（ADR-0018 の 2〜4。セッション 6a2f1412）
+
+設計は `docs/relay-sqlite-stats-design.md`（change-reviewer の指摘 16 点の反映は §7）、決定は `docs/decisions.md` の 2026-11-30。
+- 中継: 保存を SQLite（WAL）に。JSON は初回に自動で移す。`stats_get/put/ok/conflict/stats` と入口の上限。`./gradlew :relay:test :handoff-protocol:desktopTest` 通過。**本番の中継は入れ替えていない**（確認一覧）。sqlite-jdbc が alpine で動くかは入れ替え時に確かめる
+- Windows: `Wave.Core/Stats/ListenDb.cs`（SQLite）・`Wave.Core/Connect/StatsSync.cs`・`ConnectClient.AttachStats`。設定に「聴取ログをほかの端末と同期」。Core 試験 376 件通過、App のビルド通過、to-fu で listens.json（30MB）→ listens.db の移行を確認、appshelf に載せた。**実際の中継との通信は未確認**（中継が古いので。偽の中継での 2 端末の試験は通過）。画面（設定のスイッチ・統計ページ）は未確認
+- 未実装（次）: Mac/iPhone・Android・Linux の StatsSync と聴取ログの保存形式（今は jsonl の追記。同期の塊の形は `StatsBody`＝`{v, month, entries[]}`、`Chunk`・版・置き換えの決まりは StatsSync.cs と設計メモ）、`kotlin.json`/`csharp.json` の互換データに stats を足す、複数グループの実行時の扱い・招待・IP ごとの回数、外した端末の塊の削除、古い月の集計への畳み込み
+- 注意: 中継のメッセージは Kotlin（handoff-protocol）・C#（RelayV2.cs）にだけ stats がある。Swift（RelayV2.swift）は未
 
 ## 次のセッションが最初にやること（11-30 時点）
 

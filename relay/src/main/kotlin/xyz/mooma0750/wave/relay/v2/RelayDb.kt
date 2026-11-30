@@ -259,6 +259,8 @@ internal class RelayDb private constructor(
 
     companion object {
         fun open(file: File): RelayDb {
+            // ネイティブ部品の置き場（compose で /data/tmp。無ければ作る）
+            System.getProperty("org.sqlite.tmpdir")?.let { File(it).mkdirs() }
             Class.forName("org.sqlite.JDBC")
             file.absoluteFile.parentFile?.mkdirs()
             return RelayDb(DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}"))
