@@ -138,6 +138,7 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 - 試験: Mac `swift test` 341＋iPhone 向けコンパイル、Android `:handoff-protocol:desktopTest` 66・`:relay:test` 88（StatsSyncSimulationTest は本物の HouseholdStore で 2 端末）・`:core:desktopTest` 344・`testPhoneDebugUnitTest` 115・m3e 検査、Linux `cargo test --workspace` 通過。**実際の中継への接続と、設定・統計ページの実操作は未確認**（本番の中継は未入れ替え）
 - appshelf: Android・時計・Linux x86_64・macOS・iOS は 20261130-12xx（11-30 夜、commit 3ee0806d）、Windows は 20261130-124617 に載せた（Linux aarch64 は ssh が通らず未）
 - 済み（11-30 深夜）: アプリ終了前の書き出し（Windows＝MainWindow.Closed、Mac＝applicationWillTerminate、iPhone＝裏へ回るとき、Linux＝GTK の close_request、Android＝onActivityStopped で元から）と、他端末の塊が届いたとき統計ページを読み直す（Windows＝`ConnectService.StatsRemoteChanged`、Mac/iPhone＝通知 `ConnectWorker.statsRemoteChanged`＋`StatsModel.remoteChanged`、Linux＝`Connect::on_stats_changed`）。試験: Windows `FlushBeforeExit…`（StatsSync 7 件通過）、Mac `StatsSyncTests` 10 件、Linux `flush_before_exit…`。実機の操作は未確認
+- appshelf（11-30 12:5x、commit 86d46059）: Android・時計・iOS・macOS・Windows・Linux x86_64 を載せた（Linux aarch64 は ssh が通らず未）
 - 未実装（全 OS 共通の穴）: Android は中継を画面が前面の間だけつなぐので、裏で聴いた分は次に開いたときに書く
 
 ## 次のセッションが最初にやること（11-30 時点）
