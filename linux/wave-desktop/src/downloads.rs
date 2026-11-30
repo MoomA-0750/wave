@@ -212,10 +212,13 @@ impl Downloads {
                 let frequent = smart::frequent(&counts, &history_songs);
                 let known: HashSet<String> =
                     counts.iter().map(|c| c.song.video_id.clone()).chain(history_songs.iter().map(|s| s.video_id.clone())).chain(liked.iter().map(|s| s.video_id.clone())).collect();
+                // 読めなかったもの（通信の失敗）があるときは選び直さない（足りない材料で選ぶと、取った曲が入れ替わって消える）
+                let mut incomplete = history.is_err();
                 let mut radios = Vec::new();
                 for seed in frequent.iter().take(smart::MAX_SEEDS) {
-                    if let Ok(radio) = repo.up_next(Some(&seed.video_id), Some(&format!("RDAMVM{}", seed.video_id)), None).await {
-                        radios.push(radio.songs);
+                    match repo.up_next(Some(&seed.video_id), Some(&format!("RDAMVM{}", seed.video_id)), None).await {
+                        Ok(radio) => radios.push(radio.songs),
+                        Err(_) => incomplete = true,
                     }
                 }
                 let likely = smart::likely(&radios, &known);
@@ -236,7 +239,7 @@ impl Downloads {
                 if history.is_err() && home.is_err() {
                     return None;
                 }
-                Some(smart::select(&frequent, &likely, &recommended, count))
+                Some((smart::select(&frequent, &likely, &recommended, count), incomplete || home.is_err()))
             })
             .await;
             this.refreshing_smart.set(false);
@@ -245,7 +248,9 @@ impl Downloads {
                 return;
             }
             match picked {
-                Some(tracks) if !tracks.is_empty() && this.settings.borrow().smart_downloads => {
+                // 一部が読めなかった（通信が切れた）なら、前の選びがあるかぎり残す
+                Some((_, true)) if !this.manifest.borrow().smart.is_empty() => eprintln!("smart refresh kept previous (some sources failed)"),
+                Some((tracks, _)) if !tracks.is_empty() && this.settings.borrow().smart_downloads => {
                     // 容量の上限に収める（手で取った曲は数えない。取った曲は実際の大きさ、まだなら見積もり）
                     let limit = this.settings.borrow().smart_download_limit_gb;
                     let tracks = {
