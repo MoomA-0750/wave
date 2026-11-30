@@ -11,16 +11,25 @@ public enum TransferStage { Loaded, Matching, Review, Writing, Finished }
 /// <summary>書き込みの1件の結果。Written は wave が書いたもの、Already は前から YouTube Music にあったもの（書いていない）。</summary>
 public enum WriteOutcome { Written, Already, Failed }
 
-/// <summary>突き合わせ結果の出どころ（書き込む区分）。強い順に Manual・Claude・Auto・Review・Imported。None は移す先が無い。</summary>
-public enum TransferOrigin { Manual, Claude, Auto, Review, Imported, None }
+/// <summary>突き合わせ結果の出どころ（書き込む区分）。強い順に Manual・Claude・Auto・AutoLow・Review・Imported。None は移す先が無い。
+/// Auto は自動で一致したうち確信度が高いもの（点が <see cref="TransferOrigins.HighConfidence"/> 以上）、AutoLow は一致だが確信度が低いもの。</summary>
+public enum TransferOrigin { Manual, Claude, Auto, AutoLow, Review, Imported, None }
 
 public static class TransferOrigins
 {
-    /// <summary>新しい作業の既定で書く区分（要確認・インポートは既定で書かない）。</summary>
-    public static readonly IReadOnlySet<TransferOrigin> Default = new HashSet<TransferOrigin> { TransferOrigin.Auto, TransferOrigin.Claude, TransferOrigin.Manual };
+    /// <summary>
+    /// 自動で一致したもののうち「確信度が高い」と見る点の下限（選んだ候補の点がこれ以上）。
+    /// 根拠: 実データ 7933 件の自動一致（7573 件）の点の分布は、曲は 0.70〜0.85 未満が 321 件（4.7%）で 0.85 以上に 6514 件、
+    /// アルバム・アーティストは 0.85 未満が 19 件、それ以上に 698 件。0.85 以上は曲名・アーティスト・長さがそろう塊、
+    /// 0.72〜0.85 は長さが無い・別版（Live・Remix 等）・読みの揺れなど、どれかが弱いまま通った一致が中心。
+    /// </summary>
+    public const double HighConfidence = 0.85;
+
+    /// <summary>新しい作業の既定で書く区分（本人の指示 2026-11-30: 自動の確信度が高いものと手で選んだもの。Claude・確信度の低い一致・要確認・読み込みは既定で書かず、本人が区分ごとに足す）。</summary>
+    public static readonly IReadOnlySet<TransferOrigin> Default = new HashSet<TransferOrigin> { TransferOrigin.Auto, TransferOrigin.Manual };
 
     /// <summary>書ける区分の全部（None は移す先が無いので含めない）。</summary>
-    public static readonly IReadOnlySet<TransferOrigin> All = new HashSet<TransferOrigin> { TransferOrigin.Auto, TransferOrigin.Claude, TransferOrigin.Manual, TransferOrigin.Review, TransferOrigin.Imported };
+    public static readonly IReadOnlySet<TransferOrigin> All = new HashSet<TransferOrigin> { TransferOrigin.Auto, TransferOrigin.AutoLow, TransferOrigin.Claude, TransferOrigin.Manual, TransferOrigin.Review, TransferOrigin.Imported };
 
     /// <summary>書き出し・記録に使う名前（小文字）。</summary>
     public static string Name(TransferOrigin o) => o.ToString().ToLowerInvariant();
@@ -35,7 +44,7 @@ public static class TransferOrigins
         if (item.Imported) return TransferOrigin.Imported;
         if (item.Manual) return TransferOrigin.Manual;
         if (item.AiPicked && item.Status == MatchStatus.Matched) return TransferOrigin.Claude;
-        return item.Status == MatchStatus.Matched ? TransferOrigin.Auto : item.Status == MatchStatus.Review ? TransferOrigin.Review : TransferOrigin.None;
+        return item.Status == MatchStatus.Matched ? (item.Chosen!.Score >= HighConfidence ? TransferOrigin.Auto : TransferOrigin.AutoLow) : item.Status == MatchStatus.Review ? TransferOrigin.Review : TransferOrigin.None;
     }
 }
 

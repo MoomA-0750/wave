@@ -633,7 +633,8 @@ public sealed partial class TransferPage : Page
 
     private static string OriginLabel(TransferOrigin o) => o switch
     {
-        TransferOrigin.Auto => L.T("一致（自動）", "Matched (automatic)"),
+        TransferOrigin.Auto => L.T("一致（自動・確信度が高い）", "Matched (automatic, high confidence)"),
+        TransferOrigin.AutoLow => L.T("一致（自動・確信度が低い）", "Matched (automatic, lower confidence)"),
         TransferOrigin.Claude => L.T("Claude で確認したもの", "Checked by Claude"),
         TransferOrigin.Manual => L.T("手で選んだもの", "Chosen by hand"),
         TransferOrigin.Review => L.T("要確認（自動で一番近いものを仮に選んだだけ）", "To check (only the closest guess)"),
@@ -653,7 +654,7 @@ public sealed partial class TransferPage : Page
         return string.Join(L.T("・", ", "), parts);
     }
 
-    private static readonly TransferOrigin[] WritableOrigins = [TransferOrigin.Auto, TransferOrigin.Claude, TransferOrigin.Manual, TransferOrigin.Review, TransferOrigin.Imported];
+    private static readonly TransferOrigin[] WritableOrigins = [TransferOrigin.Auto, TransferOrigin.AutoLow, TransferOrigin.Claude, TransferOrigin.Manual, TransferOrigin.Review, TransferOrigin.Imported];
 
     /// <summary>
     /// 区分ごとの件数を出し、書く区分を選んでもらい、確かめてから書く（本人のライブラリに残り、まとめては戻せない）。

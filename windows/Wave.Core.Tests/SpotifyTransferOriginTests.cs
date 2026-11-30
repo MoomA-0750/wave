@@ -110,6 +110,15 @@ public partial class SpotifyTransferTests
     }
 
     [Fact]
+    public void AutoMatchesBelowTheHighConfidenceScoreAreTheirOwnOrigin()
+    {
+        Assert.Equal(TransferOrigin.Auto, TransferOrigins.Of(Item("h", i => i.SetCandidates([Cand("v7", TransferOrigins.HighConfidence)]))));
+        Assert.Equal(TransferOrigin.AutoLow, TransferOrigins.Of(Item("i", i => i.SetCandidates([Cand("v8", 0.84)]))));
+        // 既定で書くのは確信度の高い自動と手で選んだものだけ（Claude・確信度の低い一致・要確認・読み込みは本人が足す）
+        Assert.Equal([TransferOrigin.Manual, TransferOrigin.Auto], TransferOrigins.Default.Order());
+    }
+
+    [Fact]
     public void SessionsWithoutWriteOriginsKeepTheOldBehaviourOnceWritingStarted()
     {
         var s = TwoItemSession(out _, out _);
