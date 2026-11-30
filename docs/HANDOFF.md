@@ -1,6 +1,6 @@
 # 引き継ぎ（今の状態）
 
-更新: 2026-11-30 深夜（中継の SQLite 化・stats_* 同期・Windows の聴取ログ SQLite 化を入れた後。ios-app に未 push の commit が約 45 件ある）（ブランチ ios-app）
+更新: 2026-11-30 夜（書き込みの既定を絞った後。ios-app は 5a6dc1e5 まで push 済み、その後の commit が 1 件）（ブランチ ios-app）
 
 ## 目的
 
@@ -114,7 +114,7 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 
 ### 11-30 夜: Spotify 移行の書き込み区分・交換形式・統計の全消去
 
-- 書き込む区分（Windows）: 出どころ（一致[自動]・Claude で確認・手で選んだ・要確認・読み込んだもの）をチェックで選び、個別は「外す」。確認画面に区分ごとの件数・種類別（プレイリストの曲・高評価・アルバム・アーティスト）の要約を出し、本人が「書き込む」を押した計画だけを書く（`SpotifyTransfer.WriteAsync(plan, origins)`。DEBUG の `transfer-write` も確認画面を出すだけ）。結果は `WriteLog`（区分つき）に記録し、完了画面に区分ごとに出す。既定は要確認を書かない（仮決定。確認一覧にある）。YouTube Music への実書き込みは**していない**
+- 書き込む区分（Windows）: 出どころ（一致[自動]・Claude で確認・手で選んだ・要確認・読み込んだもの）をチェックで選び、個別は「外す」。確認画面に区分ごとの件数・種類別（プレイリストの曲・高評価・アルバム・アーティスト）の要約を出し、本人が「書き込む」を押した計画だけを書く（`SpotifyTransfer.WriteAsync(plan, origins)`。DEBUG の `transfer-write` も確認画面を出すだけ）。結果は `WriteLog`（区分つき）に記録し、完了画面に区分ごとに出す。既定は「自動・確信度が高い（点 0.85 以上）」と「手で選んだもの」だけ（本人の指示 11-30。確信度が低い一致［AutoLow］・Claude・要確認・読み込みは本人が区分ごとに足す。根拠は decisions.md の 11-30 夜、境目は `TransferOrigins.HighConfidence`）。YouTube Music への実書き込みは**していない**
 - 交換形式 `wave-transfer-matches` 版 1: `TransferExchange.Export/Import`、見直しの「突き合わせ結果を書き出す／読み込む」、開発用 `transfer-export <path>`・`transfer-import <path>`。スキーマ・`spotify-transfer.json` との対応は `docs/transfer-exchange-design.md`（change-reviewer の指摘は §8 に反映）。読み込んだ結果は既定で書かず統計にも使わない
 - テスト: Core 361 件通過（to-fu）。実データ 7933 件の書き出しを確認（自動 7573・Claude 5・手 30・要確認 325）、確認画面のスクショ確認。書き込みボタンは押していない
 - 統計の全消去: Windows・Android・Linux・Mac・iPhone の設定に入れた（Windows・Android に聴いた記録の入切も）。Android は compile・M3E 検査、Mac/iPhone は swift build・iPhone 向けコンパイル、Linux は cargo check を通した。画面の実操作は未確認
@@ -133,7 +133,7 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 
 ## 次のセッションが最初にやること（11-30 時点）
 
-1. 本人が push を許したら `git push origin ios-app`（約 45 件、未 push。許すまで push しない）
+1. push は本人の決まりで止まる理由にしない（5a6dc1e5 まで 11-30 に push 済み。以降の commit は区切りで push してよい）
 2. 中継の入れ替えを本人が決めたら実施（確認一覧。入れ替え後に Windows の同期を実中継で確かめる: wave.log と `listens.db` の `sync_state`）
 3. 他の OS（Mac/iPhone・Android・Linux）の StatsSync と聴取ログの保存形式。仕様は `docs/relay-sqlite-stats-design.md` と `Wave.Core/Connect/StatsSync.cs`。Swift の RelayV2 に stats を足し、互換データ（kotlin.json/csharp.json）にも足す
 4. 本人が各 OS の統計ページ・設定スイッチ・取り込み窓・ソース切替・play_songs を触って出した不具合を直す
@@ -156,11 +156,12 @@ play_songs の実行前の確認（本人の「推し通り」）: 鳴ってい�
 
 ## 注意
 
+- 11-30 夜（このセッション fab1e611）: 書き込みの既定を絞り、Windows を appshelf 20261130-121428 に載せた。残りは他の OS の StatsSync など（下の次にやること 3）
 - 11-30 夜: 次セッション wave-2（herdr）が ADR-0018 の中継 SQLite 化・stats_* 同期・listens.json の追記向け保存を進めている。重ならないよう、まずそちらの commit を確認する
 - 裏で動かしている作業は無い（このセッション分）。to-fu のアプリは起動したまま（突き合わせは終わっている）。to-fu の MCP（画面操作）は途中で切れたが、`scripts/win.sh`（ssh）は使えた
 - 未 commit の変更は無い（11-30 の引き継ぎ時点も clean）
 - YouTube Music へ書き込む前に、必ず本人に見直しの一覧を見せる
-- push は本人がこのセッションで直接頼んだときだけ
+- push は止まる理由にしない（本人の決まり 11-30）。YouTube Music への書き込みだけは本人が確認画面で押したときだけ
 - Extended Streaming History（~/Downloads/spotify-extended-history/）には ip_addr が入っている。リポジトリに入れない
 - 開発用の命令:
   - `transfer-rematch-unsure`: 要確認と見つからないだけを突き合わせ直す
