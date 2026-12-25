@@ -1,0 +1,11 @@
+#!/bin/sh
+# wave の起動の入口。GTK 版（wave-gtk）に置き換わる（実行ファイルは、この入口と同じ場所を先に探し、無ければ PATH から探す）。
+here=$(dirname "$(readlink -f "$0")")
+if [ -x "$here/wave-gtk" ]; then
+    exec "$here/wave-gtk" "$@"
+fi
+if gtk=$(command -v wave-gtk 2>/dev/null); then
+    exec "$gtk" "$@"
+fi
+echo "wave: wave-gtk が見つかりません" >&2
+exit 127

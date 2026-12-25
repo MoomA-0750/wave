@@ -1,0 +1,8 @@
+[workspace]
+resolver = "3"
+members = ["wave-core", "wave-desktop", "wave-gtk"]
+default-members = ["wave-core", "wave-desktop", "wave-gtk"]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-3.0-only"
